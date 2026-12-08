@@ -66,12 +66,49 @@ standard step by step (`Sha256BlocksScalar`, `Sha512BlocksScalar`,
 `KeccakPermuteScalar`). It runs everywhere and is the yardstick that all
 accelerated kernels are tested against.
 
+## CPU feature detection
+
+Highway detects SIMD *targets* (SSE4, AVX2, AVX-512, NEON, SVE, ...), but the
+hash instructions are separate CPU features that it does not report.
+`src/cpu_features.cc` detects them directly:
+
+| Feature | x86-64 | ARM64 Linux | ARM64 macOS | ARM64 Windows |
+|---------|--------|-------------|-------------|---------------|
+| SHA-256 | CPUID.7.0:EBX[29] (+SSSE3, SSE4.1) | `HWCAP_SHA2` | always present | `PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE` |
+| SHA-512 | CPUID.7.1:EAX[0] (+AVX2, OS YMM support) | `HWCAP_SHA512` | `hw.optional.arm.FEAT_SHA512` | `PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE` |
+| SHA-3   | (none) | `HWCAP_SHA3` | `hw.optional.arm.FEAT_SHA3` | `PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE` |
+
+It reuses Highway's `hwy::x86::Cpuid()` and its compiler, architecture and
+OS macros (`hwy/detect_compiler_arch.h`).
+
 ## Dispatch
 
-`GetKernels()` builds a table of function pointers the first time it is
-called (thread-safe static initialization) and returns the same table
-afterwards. Each engine copies its kernel pointer in `Init()`, so the hot
-path is a single indirect call per batch of blocks.
+`src/dispatch.cc` holds one table per family, best implementation first,
+each entry naming the CPU feature it needs; `scalar` is always last. On
+first use (thread-safe static initialization) the first supported entry
+becomes active. Each engine copies the active kernel pointer in `Init()`, so
+the hot path is a single indirect call per batch of blocks.
+
+`hwysha::AvailableKernels()` lists the implementations the CPU supports and
+`hwysha::SelectKernel()` switches between them. The test suite uses this to
+run every test with every available kernel, and benchmarks use it to
+compare kernels.
+
+## Compiling instruction-set-specific code
+
+The library is compiled for the baseline ISA (x86-64 or ARMv8.0), so the
+compiler may not use SHA instructions in general. Kernels enable them per
+function: `HWYSHA_TARGET_X86_SHA` / `HWYSHA_TARGET_ARM_SHA2` expand to
+`__attribute__((target("sha,sse4.1")))` / `target("+sha2")` on GCC and Clang
+(including clang-cl), and to nothing on MSVC, which allows all intrinsics
+everywhere. Helpers inlined into a kernel carry the same attribute. No
+per-file compiler flags are needed, which keeps the build identical on all
+compilers and avoids mixing differently compiled inline functions.
+
+The 64 rounds are written as 16 groups of four, instantiated as a
+compile-time sequence (`std::integer_sequence` and a C++17 fold expression).
+This guarantees straight-line code with all message words in registers on
+every compiler, while the source shows one group of rounds once.
 
 ## Role of Google Highway, and why not everything is Highway
 
@@ -97,27 +134,40 @@ hwysha therefore combines two techniques:
    small, separately compiled files. Highway's CPU detection
    (`hwy::SupportedTargets()`) and target attributes decide when they may run.
 
-## Planned kernels (Phase 3)
+## Kernels
 
-| Kernel | x86-64 | ARM64 |
-|--------|--------|-------|
-| SHA-256 | SHA-NI | ARMv8 SHA2 |
-| SHA-512 | SHA512 extension; AVX2 schedule otherwise | ARMv8.2 SHA512 |
-| Keccak  | Highway (AVX2 / AVX-512) | Highway NEON + SHA3 instructions |
+| Kernel | x86-64 | ARM64 | State |
+|--------|--------|-------|-------|
+| SHA-256 | `SHA-NI` (`src/sha256_x86.cc`) | `ARMv8-SHA2` (`src/sha256_arm.cc`) | done |
+| SHA-512 | SHA512 extension; AVX2 message schedule with scalar rounds otherwise | ARMv8.2 SHA512 | planned |
+| Keccak  | Highway (AVX2 / AVX-512) | Highway NEON + SHA3 instructions | planned |
 
-Platform note: Highway disables its AVX-512 targets when compiling with
-MSVC (`HWY_BROKEN_MSVC` in `hwy/detect_targets.h`), because of MSVC code
-generation bugs. MSVC builds therefore stop at AVX2 + SHA-NI; building
-with clang-cl on Windows enables AVX-512.
+For SHA-512 without dedicated instructions, the 80 rounds form a strict
+dependency chain, so SIMD cannot speed up the rounds themselves; the gain
+comes from vectorizing the message schedule and using `rorx` (BMI2) for the
+rotations.
+
+Platform notes:
+
+- Highway disables its AVX-512 targets when compiling with MSVC
+  (`HWY_BROKEN_MSVC` in `hwy/detect_targets.h`), because of MSVC code
+  generation bugs. MSVC builds therefore stop at AVX2 + SHA-NI; building
+  with clang-cl on Windows enables AVX-512.
+- With MSVC on Windows ARM64, Highway offers only its EMU128 fallback, not
+  NEON. The ARMv8 hash kernels use plain ACLE intrinsics, which MSVC
+  supports, so they are not affected.
 
 ## File map
 
 | Path | Content |
 |------|---------|
 | `include/hwysha/` | public headers (installed) |
-| `src/internal.h` | byte order helpers, rotations, `SecureZero`, kernel table |
+| `src/internal.h` | byte order helpers, rotations, `SecureZero`, target attribute macros, kernel declarations |
+| `src/cpu_features.h`, `.cc` | detection of the SHA instruction set extensions |
 | `src/sha256.cc`, `src/sha512.cc`, `src/sha3.cc` | engines and scalar kernels |
-| `src/dispatch.cc` | kernel selection, `KernelName()`, `HighwayTargets()` |
+| `src/sha256_x86.cc` | SHA-256 with SHA-NI |
+| `src/sha256_arm.cc` | SHA-256 with the ARMv8 Cryptographic Extension |
+| `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |
 | `tools/hwysum.cc` | command line tool |
 | `tests/` | doctest suite, NIST vectors in `tests/vectors/` |
 | `third_party/highway` | Google Highway 1.4.0 (git submodule) |

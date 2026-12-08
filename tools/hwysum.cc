@@ -105,9 +105,21 @@ void PrintUsage() {
 void PrintInfo() {
   std::printf("hwysha %s\n", hwysha::Version());
   std::printf("Highway targets: %s\n", hwysha::HighwayTargets().c_str());
-  std::printf("SHA-256 kernel:  %s\n", hwysha::KernelName(hwysha::Kernel::kSha256));
-  std::printf("SHA-512 kernel:  %s\n", hwysha::KernelName(hwysha::Kernel::kSha512));
-  std::printf("Keccak kernel:   %s\n", hwysha::KernelName(hwysha::Kernel::kKeccak));
+  const struct {
+    const char* label;
+    hwysha::Kernel kernel;
+  } kFamilies[] = {{"SHA-256", hwysha::Kernel::kSha256},
+                   {"SHA-512", hwysha::Kernel::kSha512},
+                   {"Keccak ", hwysha::Kernel::kKeccak}};
+  for (const auto& f : kFamilies) {
+    // The active kernel, then all kernels this CPU could use.
+    std::string available;
+    for (const std::string& name : hwysha::AvailableKernels(f.kernel)) {
+      available += available.empty() ? name : ", " + name;
+    }
+    std::printf("%s kernel:  %-12s (available: %s)\n", f.label,
+                hwysha::KernelName(f.kernel), available.c_str());
+  }
 }
 
 }  // namespace

@@ -93,10 +93,28 @@ Request at least 32 bytes of output for 128-bit collision resistance.
 
 ```cpp
 enum class Kernel { kSha256, kSha512, kKeccak };
-const char* KernelName(Kernel kernel);   // e.g. "scalar"
+
+const char* KernelName(Kernel kernel);                      // e.g. "SHA-NI"
+std::vector<std::string> AvailableKernels(Kernel kernel);   // e.g. {"SHA-NI", "scalar"}
+bool SelectKernel(Kernel kernel, const char* name);         // nullptr = automatic
+
 std::string HighwayTargets();            // e.g. "AVX2 SSE4 SSSE3 SSE2"
 const char* Version();                   // e.g. "0.1.0"
 ```
+
+The library always picks the fastest kernel the CPU supports, so most
+programs never call `SelectKernel()`. It exists for tests and benchmarks:
+
+```cpp
+for (const std::string& name : hwysha::AvailableKernels(hwysha::Kernel::kSha256)) {
+  hwysha::SelectKernel(hwysha::Kernel::kSha256, name.c_str());
+  // ... measure hwysha::Sha256 ...
+}
+hwysha::SelectKernel(hwysha::Kernel::kSha256, nullptr);   // back to automatic
+```
+
+A hasher keeps the kernel that was active when its message started
+(construction, `Reset()` or the previous `Final()`).
 
 ## Version (`hwysha/version.h`)
 

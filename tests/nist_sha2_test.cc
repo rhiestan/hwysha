@@ -10,6 +10,7 @@
 
 #include "doctest.h"
 #include "hwysha/sha2.h"
+#include "kernel_util.h"
 #include "test_util.h"
 
 namespace hwysha_test {
@@ -72,19 +73,32 @@ void CheckMonteFile(const std::string& file) {
   }
 }
 
+// Runs all three test types once per available kernel of the family.
 template <class Hasher>
-void CheckAll(const std::string& name) {
-  SUBCASE("ShortMsg") { CheckMessageFile<Hasher>("sha2/" + name + "ShortMsg.rsp"); }
-  SUBCASE("LongMsg") { CheckMessageFile<Hasher>("sha2/" + name + "LongMsg.rsp"); }
-  SUBCASE("Monte") { CheckMonteFile<Hasher>("sha2/" + name + "Monte.rsp"); }
+void CheckAll(const std::string& name, hwysha::Kernel kernel) {
+  const std::string base = "sha2/" + name;
+  SUBCASE("ShortMsg") {
+    ForEachKernel(kernel, [&] { CheckMessageFile<Hasher>(base + "ShortMsg.rsp"); });
+  }
+  SUBCASE("LongMsg") {
+    ForEachKernel(kernel, [&] { CheckMessageFile<Hasher>(base + "LongMsg.rsp"); });
+  }
+  SUBCASE("Monte") {
+    ForEachKernel(kernel, [&] { CheckMonteFile<Hasher>(base + "Monte.rsp"); });
+  }
 }
 
-TEST_CASE("NIST CAVP SHA-224") { CheckAll<hwysha::Sha224>("SHA224"); }
-TEST_CASE("NIST CAVP SHA-256") { CheckAll<hwysha::Sha256>("SHA256"); }
-TEST_CASE("NIST CAVP SHA-384") { CheckAll<hwysha::Sha384>("SHA384"); }
-TEST_CASE("NIST CAVP SHA-512") { CheckAll<hwysha::Sha512>("SHA512"); }
-TEST_CASE("NIST CAVP SHA-512/224") { CheckAll<hwysha::Sha512_224>("SHA512_224"); }
-TEST_CASE("NIST CAVP SHA-512/256") { CheckAll<hwysha::Sha512_256>("SHA512_256"); }
+using hwysha::Kernel;
+TEST_CASE("NIST CAVP SHA-224") { CheckAll<hwysha::Sha224>("SHA224", Kernel::kSha256); }
+TEST_CASE("NIST CAVP SHA-256") { CheckAll<hwysha::Sha256>("SHA256", Kernel::kSha256); }
+TEST_CASE("NIST CAVP SHA-384") { CheckAll<hwysha::Sha384>("SHA384", Kernel::kSha512); }
+TEST_CASE("NIST CAVP SHA-512") { CheckAll<hwysha::Sha512>("SHA512", Kernel::kSha512); }
+TEST_CASE("NIST CAVP SHA-512/224") {
+  CheckAll<hwysha::Sha512_224>("SHA512_224", Kernel::kSha512);
+}
+TEST_CASE("NIST CAVP SHA-512/256") {
+  CheckAll<hwysha::Sha512_256>("SHA512_256", Kernel::kSha512);
+}
 
 }  // namespace
 }  // namespace hwysha_test

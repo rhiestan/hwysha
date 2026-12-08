@@ -9,6 +9,7 @@
 
 #include "doctest.h"
 #include "hwysha/sha3.h"
+#include "kernel_util.h"
 #include "test_util.h"
 
 namespace hwysha_test {
@@ -59,9 +60,17 @@ void CheckSha3MonteFile(const std::string& file) {
 
 template <class Hasher>
 void CheckSha3All(const std::string& name) {
-  SUBCASE("ShortMsg") { CheckSha3MessageFile<Hasher>("sha3/" + name + "ShortMsg.rsp"); }
-  SUBCASE("LongMsg") { CheckSha3MessageFile<Hasher>("sha3/" + name + "LongMsg.rsp"); }
-  SUBCASE("Monte") { CheckSha3MonteFile<Hasher>("sha3/" + name + "Monte.rsp"); }
+  const std::string base = "sha3/" + name;
+  const hwysha::Kernel k = hwysha::Kernel::kKeccak;
+  SUBCASE("ShortMsg") {
+    ForEachKernel(k, [&] { CheckSha3MessageFile<Hasher>(base + "ShortMsg.rsp"); });
+  }
+  SUBCASE("LongMsg") {
+    ForEachKernel(k, [&] { CheckSha3MessageFile<Hasher>(base + "LongMsg.rsp"); });
+  }
+  SUBCASE("Monte") {
+    ForEachKernel(k, [&] { CheckSha3MonteFile<Hasher>(base + "Monte.rsp"); });
+  }
 }
 
 TEST_CASE("NIST CAVP SHA3-224") { CheckSha3All<hwysha::Sha3_224>("SHA3_224"); }
@@ -138,10 +147,20 @@ void CheckShakeMonteFile(const std::string& file) {
 
 template <class Xof>
 void CheckShakeAll(const std::string& name) {
-  SUBCASE("ShortMsg") { CheckShakeMessageFile<Xof>("sha3/" + name + "ShortMsg.rsp"); }
-  SUBCASE("LongMsg") { CheckShakeMessageFile<Xof>("sha3/" + name + "LongMsg.rsp"); }
-  SUBCASE("VariableOut") { CheckShakeMessageFile<Xof>("sha3/" + name + "VariableOut.rsp"); }
-  SUBCASE("Monte") { CheckShakeMonteFile<Xof>("sha3/" + name + "Monte.rsp"); }
+  const std::string base = "sha3/" + name;
+  const hwysha::Kernel k = hwysha::Kernel::kKeccak;
+  SUBCASE("ShortMsg") {
+    ForEachKernel(k, [&] { CheckShakeMessageFile<Xof>(base + "ShortMsg.rsp"); });
+  }
+  SUBCASE("LongMsg") {
+    ForEachKernel(k, [&] { CheckShakeMessageFile<Xof>(base + "LongMsg.rsp"); });
+  }
+  SUBCASE("VariableOut") {
+    ForEachKernel(k, [&] { CheckShakeMessageFile<Xof>(base + "VariableOut.rsp"); });
+  }
+  SUBCASE("Monte") {
+    ForEachKernel(k, [&] { CheckShakeMonteFile<Xof>(base + "Monte.rsp"); });
+  }
 }
 
 TEST_CASE("NIST CAVP SHAKE128") { CheckShakeAll<hwysha::Shake128>("SHAKE128"); }

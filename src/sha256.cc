@@ -10,11 +10,10 @@
 
 namespace hwysha {
 namespace detail {
-namespace {
 
 // 4.2.2: the first 32 bits of the fractional parts of the cube roots of the
 // first 64 primes.
-constexpr uint32_t kK[64] = {
+alignas(16) const uint32_t kSha256K[64] = {
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1,
     0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
     0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786,
@@ -27,6 +26,8 @@ constexpr uint32_t kK[64] = {
     0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
     0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 };
+
+namespace {
 
 // 5.3.3: SHA-256 initial hash value (fractional parts of the square roots of
 // the first 8 primes).
@@ -82,7 +83,8 @@ void Sha256BlocksScalar(uint32_t state[8], const uint8_t* blocks,
 
     // Step 3: 64 rounds.
     for (int t = 0; t < 64; ++t) {
-      const uint32_t t1 = h + BigSigma1(e) + Ch(e, f, g) + kK[t] + w[t];
+      const uint32_t t1 =
+          h + BigSigma1(e) + Ch(e, f, g) + kSha256K[t] + w[t];
       const uint32_t t2 = BigSigma0(a) + Maj(a, b, c);
       h = g;
       g = f;
@@ -110,7 +112,7 @@ void Sha256Engine::Init(size_t digest_size) noexcept {
   std::memcpy(state_, digest_size == 28 ? kIv224 : kIv256, sizeof(state_));
   buffered_ = 0;
   total_bytes_ = 0;
-  blocks_fn_ = GetKernels().sha256;
+  blocks_fn_ = ActiveSha256Kernel();
 }
 
 void Sha256Engine::Update(const uint8_t* data, size_t size) noexcept {

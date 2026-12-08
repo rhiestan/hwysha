@@ -8,6 +8,7 @@ The test suite uses [doctest](https://github.com/doctest/doctest)
 | `tests/nist_sha2_test.cc` | SHA-224/256/384/512/512-224/512-256 against NIST CAVP |
 | `tests/nist_sha3_test.cc` | SHA3-224/256/384/512 and SHAKE128/256 against NIST CAVP |
 | `tests/api_test.cc` | streaming, reuse, copies, incremental squeeze, runtime info |
+| `tests/kernel_test.cc` | kernel registry; every kernel against the scalar reference |
 | `tests/package/` | an installed package can be found and used with CMake |
 
 ## NIST CAVP test vectors
@@ -75,10 +76,22 @@ vary per record.
 - SHAKE output squeezed in chunks equals one-shot output, including chunks
   around the rate boundary.
 
-## Cross-kernel tests (Phase 3)
+## Testing every kernel
 
-When accelerated kernels are added, the tests will run once per kernel the
-CPU supports (forcing each kernel in turn), and additionally compare every
-kernel against the scalar reference on random inputs. In CI, the Intel
-Software Development Emulator (SDE) will run the x86 kernels for
-instruction sets the runner's CPU lacks.
+All NIST tests run once **per kernel the CPU supports**, not only with the
+fastest one: `ForEachKernel()` (`tests/kernel_util.h`) selects each
+implementation in turn with `hwysha::SelectKernel()` and restores the
+automatic choice afterwards. On a CPU with SHA-NI, SHA-256 is therefore
+validated with both the SHA-NI and the scalar kernel.
+
+`tests/kernel_test.cc` adds differential tests: each kernel must produce
+the same digests as the scalar reference for every message length from 0 to
+about ten blocks, with input pointers at 16 different alignments, and for a
+1 MiB message (many blocks per kernel call).
+
+The test binary starts by listing the kernels it will test, so each CI log
+shows what was covered on that runner.
+
+Planned: running the x86 tests under the Intel Software Development
+Emulator (SDE) in CI, to cover instruction sets the runner's CPU lacks
+(e.g. the SHA512 extension).

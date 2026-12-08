@@ -93,7 +93,7 @@ void KeccakSponge::Init(size_t rate_bytes, uint8_t domain) noexcept {
   position_ = 0;
   domain_ = domain;
   squeezing_ = false;
-  permute_fn_ = GetKernels().keccak;
+  permute_fn_ = ActiveKeccakKernel();
 }
 
 // Algorithm 8 (SPONGE), absorbing phase: XOR the input into the first

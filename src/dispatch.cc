@@ -1,16 +1,20 @@
 // Copyright 2026 The hwysha Authors
 // SPDX-License-Identifier: Apache-2.0
 
-// Kernel selection and runtime introspection.
+// Kernel registry, selection and runtime introspection.
 //
-// Each algorithm family has one compression kernel signature. At first use,
-// GetKernels() asks the CPU which instruction sets it supports and picks the
-// fastest kernel compiled into this build. Today only the portable scalar
-// kernels exist; SIMD and hardware-accelerated kernels (Highway, SHA-NI,
-// ARMv8 crypto extensions) plug in here without changing any caller.
+// For each algorithm family there is a table of implementations, best first,
+// each with the CPU feature it requires. On first use the first entry whose
+// feature is present becomes the active kernel. Engines read the active
+// kernel once per message (in Init()), so changing it with SelectKernel()
+// affects messages started afterwards and never a message in progress.
 
+#include <atomic>
+#include <cstring>
 #include <string>
+#include <vector>
 
+#include "cpu_features.h"
 #include "hwy/targets.h"
 #include "hwysha/version.h"
 #include "internal.h"
@@ -19,23 +23,112 @@ namespace hwysha {
 namespace detail {
 namespace {
 
-Kernels SelectKernels() noexcept {
-  Kernels k;
-  k.sha256 = &Sha256BlocksScalar;
-  k.sha256_name = "scalar";
-  k.sha512 = &Sha512BlocksScalar;
-  k.sha512_name = "scalar";
-  k.keccak = &KeccakPermuteScalar;
-  k.keccak_name = "scalar";
-  return k;
+// One implementation of a kernel family.
+template <class Fn>
+struct Implementation {
+  const char* name;
+  Fn fn;
+  // Member of CpuFeatures that must be true, or nullptr if always usable.
+  bool CpuFeatures::*required;
+
+  bool Supported() const {
+    return required == nullptr || GetCpuFeatures().*required;
+  }
+};
+
+// All implementations of a family (best first, scalar last) and the one that
+// is currently active.
+template <class Fn>
+class Family {
+ public:
+  template <size_t N>
+  explicit Family(const Implementation<Fn> (&impls)[N])
+      : impls_(impls), count_(N), active_(Best()) {}
+
+  const Implementation<Fn>& Active() const {
+    return *active_.load(std::memory_order_acquire);
+  }
+
+  std::vector<std::string> AvailableNames() const {
+    std::vector<std::string> names;
+    for (size_t i = 0; i < count_; ++i) {
+      if (impls_[i].Supported()) names.push_back(impls_[i].name);
+    }
+    return names;
+  }
+
+  // nullptr or "" selects the best available implementation.
+  bool Select(const char* name) {
+    if (name == nullptr || name[0] == '\0') {
+      active_.store(Best(), std::memory_order_release);
+      return true;
+    }
+    for (size_t i = 0; i < count_; ++i) {
+      if (std::strcmp(impls_[i].name, name) == 0 && impls_[i].Supported()) {
+        active_.store(&impls_[i], std::memory_order_release);
+        return true;
+      }
+    }
+    return false;
+  }
+
+ private:
+  const Implementation<Fn>* Best() const {
+    for (size_t i = 0; i < count_; ++i) {
+      if (impls_[i].Supported()) return &impls_[i];
+    }
+    return &impls_[count_ - 1];  // unreachable: scalar is always supported
+  }
+
+  const Implementation<Fn>* impls_;
+  size_t count_;
+  std::atomic<const Implementation<Fn>*> active_;
+};
+
+// ---------------------------------------------------------------- tables
+
+const Implementation<Sha256BlocksFn> kSha256Impls[] = {
+#if HWYSHA_HAVE_SHA256_X86
+    {"SHA-NI", &Sha256BlocksShaNi, &CpuFeatures::x86_sha},
+#endif
+#if HWYSHA_HAVE_SHA256_ARM
+    {"ARMv8-SHA2", &Sha256BlocksArmv8, &CpuFeatures::arm_sha2},
+#endif
+    {"scalar", &Sha256BlocksScalar, nullptr},
+};
+
+const Implementation<Sha512BlocksFn> kSha512Impls[] = {
+    {"scalar", &Sha512BlocksScalar, nullptr},
+};
+
+const Implementation<KeccakPermuteFn> kKeccakImpls[] = {
+    {"scalar", &KeccakPermuteScalar, nullptr},
+};
+
+// Function-local statics: initialized on first use, thread-safe (C++11).
+Family<Sha256BlocksFn>& Sha256Family() {
+  static Family<Sha256BlocksFn> family(kSha256Impls);
+  return family;
+}
+Family<Sha512BlocksFn>& Sha512Family() {
+  static Family<Sha512BlocksFn> family(kSha512Impls);
+  return family;
+}
+Family<KeccakPermuteFn>& KeccakFamily() {
+  static Family<KeccakPermuteFn> family(kKeccakImpls);
+  return family;
 }
 
 }  // namespace
 
-const Kernels& GetKernels() noexcept {
-  // C++11 guarantees thread-safe initialization of function-local statics.
-  static const Kernels kernels = SelectKernels();
-  return kernels;
+Sha256BlocksFn ActiveSha256Kernel() noexcept {
+  return Sha256Family().Active().fn;
+}
+Sha512BlocksFn ActiveSha512Kernel() noexcept {
+  return Sha512Family().Active().fn;
+}
+KeccakPermuteFn ActiveKeccakKernel() noexcept {
+  return KeccakFamily().Active().fn;
 }
 
 void SecureZero(void* ptr, size_t size) noexcept {
@@ -46,16 +139,39 @@ void SecureZero(void* ptr, size_t size) noexcept {
 }  // namespace detail
 
 const char* KernelName(Kernel kernel) {
-  const detail::Kernels& k = detail::GetKernels();
   switch (kernel) {
     case Kernel::kSha256:
-      return k.sha256_name;
+      return detail::Sha256Family().Active().name;
     case Kernel::kSha512:
-      return k.sha512_name;
+      return detail::Sha512Family().Active().name;
     case Kernel::kKeccak:
-      return k.keccak_name;
+      return detail::KeccakFamily().Active().name;
   }
   return "unknown";
+}
+
+std::vector<std::string> AvailableKernels(Kernel kernel) {
+  switch (kernel) {
+    case Kernel::kSha256:
+      return detail::Sha256Family().AvailableNames();
+    case Kernel::kSha512:
+      return detail::Sha512Family().AvailableNames();
+    case Kernel::kKeccak:
+      return detail::KeccakFamily().AvailableNames();
+  }
+  return {};
+}
+
+bool SelectKernel(Kernel kernel, const char* name) {
+  switch (kernel) {
+    case Kernel::kSha256:
+      return detail::Sha256Family().Select(name);
+    case Kernel::kSha512:
+      return detail::Sha512Family().Select(name);
+    case Kernel::kKeccak:
+      return detail::KeccakFamily().Select(name);
+  }
+  return false;
 }
 
 std::string HighwayTargets() {

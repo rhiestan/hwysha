@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "hwy/detect_compiler_arch.h"
 #include "hwysha/info.h"
 #include "hwysha/sha2.h"
 #include "hwysha/sha3.h"
@@ -67,6 +68,39 @@ inline uint64_t RotL64(uint64_t x, int n) {
 }
 
 // ---------------------------------------------------------------------------
+// Per-function instruction set selection.
+//
+// Accelerated kernels use instructions the compiler may not assume for the
+// whole program (the baseline is plain x86-64 or ARMv8.0). GCC and Clang
+// enable them per function with __attribute__((target(...))); every helper
+// that is inlined into such a function needs the same attribute. MSVC allows
+// all intrinsics anywhere and needs no attribute.
+
+#if HWY_COMPILER_MSVC
+#define HWYSHA_TARGET(gcc_clang_target)
+#else
+#define HWYSHA_TARGET(gcc_clang_target) __attribute__((target(gcc_clang_target)))
+#endif
+
+// GCC <= 12 and Clang <= 12 only know the "+crypto" umbrella extension
+// (the same distinction Highway makes for AES in hwy/ops/set_macros-inl.h).
+#if (HWY_COMPILER_GCC_ACTUAL && HWY_COMPILER_GCC_ACTUAL < 1300) ||     (HWY_COMPILER_CLANG && HWY_COMPILER_CLANG < 1300)
+#define HWYSHA_TARGET_ARM_SHA2 HWYSHA_TARGET("+crypto")
+#else
+#define HWYSHA_TARGET_ARM_SHA2 HWYSHA_TARGET("+sha2")
+#endif
+
+#define HWYSHA_TARGET_X86_SHA HWYSHA_TARGET("sha,sse4.1")
+
+// Forces inlining of small helpers in kernels, so that template-unrolled
+// rounds compile to straight-line code on every compiler.
+#if HWY_COMPILER_MSVC
+#define HWYSHA_INLINE __forceinline
+#else
+#define HWYSHA_INLINE inline __attribute__((always_inline))
+#endif
+
+// ---------------------------------------------------------------------------
 
 /// Overwrites `size` bytes with zeros in a way the optimizer may not remove
 /// (a plain memset before an object dies is a "dead store" and is often
@@ -74,9 +108,13 @@ inline uint64_t RotL64(uint64_t x, int n) {
 void SecureZero(void* ptr, size_t size) noexcept;
 
 // ---------------------------------------------------------------------------
-// Kernels. Each algorithm family has a portable scalar reference kernel;
-// faster kernels are added per instruction set. GetKernels() selects the
-// best kernel for the running CPU once and caches the result.
+// Kernels. Each algorithm family has a portable scalar reference kernel and
+// optional accelerated kernels for specific instruction sets. dispatch.cc
+// keeps a registry per family and selects the best kernel the CPU supports.
+
+// SHA-256 round constants (FIPS 180-4, 4.2.2), shared by all SHA-256 kernels.
+// 16-byte aligned so SIMD kernels can load four at a time.
+alignas(16) extern const uint32_t kSha256K[64];
 
 void Sha256BlocksScalar(uint32_t state[8], const uint8_t* blocks,
                         size_t num_blocks);
@@ -84,17 +122,33 @@ void Sha512BlocksScalar(uint64_t state[8], const uint8_t* blocks,
                         size_t num_blocks);
 void KeccakPermuteScalar(uint64_t state[25]);
 
-struct Kernels {
-  Sha256BlocksFn sha256;
-  const char* sha256_name;
-  Sha512BlocksFn sha512;
-  const char* sha512_name;
-  KeccakPermuteFn keccak;
-  const char* keccak_name;
-};
+// Accelerated kernels. Each is compiled only for the architecture it targets
+// (see the HWYSHA_HAVE_* macros below) and may only be called if the CPU
+// feature named in its comment is present (see cpu_features.h).
 
-/// Returns the kernels to use on this CPU. Thread-safe.
-const Kernels& GetKernels() noexcept;
+#if HWY_ARCH_X86_64
+#define HWYSHA_HAVE_SHA256_X86 1
+// Requires CpuFeatures::x86_sha. sha256_x86.cc
+void Sha256BlocksShaNi(uint32_t state[8], const uint8_t* blocks,
+                       size_t num_blocks);
+#else
+#define HWYSHA_HAVE_SHA256_X86 0
+#endif
+
+#if HWY_ARCH_ARM_A64
+#define HWYSHA_HAVE_SHA256_ARM 1
+// Requires CpuFeatures::arm_sha2. sha256_arm.cc
+void Sha256BlocksArmv8(uint32_t state[8], const uint8_t* blocks,
+                       size_t num_blocks);
+#else
+#define HWYSHA_HAVE_SHA256_ARM 0
+#endif
+
+/// The kernel that newly initialized engines use. Thread-safe; selected on
+/// first use, and changeable through hwysha::SelectKernel().
+Sha256BlocksFn ActiveSha256Kernel() noexcept;
+Sha512BlocksFn ActiveSha512Kernel() noexcept;
+KeccakPermuteFn ActiveKeccakKernel() noexcept;
 
 }  // namespace detail
 }  // namespace hwysha

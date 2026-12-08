@@ -8,18 +8,28 @@
 #include "doctest.h"
 
 #include <cstdio>
+#include <string>
 
 #include "hwysha/hwysha.h"
 
 int main(int argc, char** argv) {
   std::printf("hwysha %s\n", hwysha::Version());
   std::printf("  Highway targets: %s\n", hwysha::HighwayTargets().c_str());
-  std::printf("  SHA-256 kernel:  %s\n",
-              hwysha::KernelName(hwysha::Kernel::kSha256));
-  std::printf("  SHA-512 kernel:  %s\n",
-              hwysha::KernelName(hwysha::Kernel::kSha512));
-  std::printf("  Keccak kernel:   %s\n\n",
-              hwysha::KernelName(hwysha::Kernel::kKeccak));
+  const struct {
+    const char* label;
+    hwysha::Kernel kernel;
+  } kFamilies[] = {{"SHA-256", hwysha::Kernel::kSha256},
+                   {"SHA-512", hwysha::Kernel::kSha512},
+                   {"Keccak ", hwysha::Kernel::kKeccak}};
+  // Every kernel listed is tested; the first one is the default.
+  for (const auto& f : kFamilies) {
+    std::string names;
+    for (const std::string& n : hwysha::AvailableKernels(f.kernel)) {
+      names += names.empty() ? n : ", " + n;
+    }
+    std::printf("  %s kernels: %s\n", f.label, names.c_str());
+  }
+  std::printf("\n");
 
   doctest::Context context;
   context.applyCommandLine(argc, argv);

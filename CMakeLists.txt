@@ -101,8 +101,11 @@ endfunction()
 
 # ----------------------------------------------------------------- library
 add_library(hwysha
+  src/cpu_features.cc
   src/dispatch.cc
   src/sha256.cc
+  src/sha256_arm.cc   # empty unless compiling for ARM64
+  src/sha256_x86.cc   # empty unless compiling for x86-64
   src/sha512.cc
   src/sha3.cc
 )

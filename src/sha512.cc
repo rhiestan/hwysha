@@ -155,7 +155,7 @@ void Sha512Engine::Init(size_t digest_size) noexcept {
   std::memcpy(state_, InitialValue(digest_size), sizeof(state_));
   buffered_ = 0;
   total_bytes_ = 0;
-  blocks_fn_ = GetKernels().sha512;
+  blocks_fn_ = ActiveSha512Kernel();
 }
 
 void Sha512Engine::Update(const uint8_t* data, size_t size) noexcept {

@@ -5,6 +5,7 @@ add_executable(hwysha_tests
   main.cc
   test_util.cc
   api_test.cc
+  kernel_test.cc
   nist_sha2_test.cc
   nist_sha3_test.cc
 )
