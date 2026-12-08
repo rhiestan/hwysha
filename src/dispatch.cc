@@ -98,6 +98,9 @@ const Implementation<Sha256BlocksFn> kSha256Impls[] = {
 };
 
 const Implementation<Sha512BlocksFn> kSha512Impls[] = {
+#if HWYSHA_HAVE_SHA512_ARM
+    {"ARMv8-SHA512", &Sha512BlocksArmv8, &CpuFeatures::arm_sha512},
+#endif
     {"scalar", &Sha512BlocksScalar, nullptr},
 };
 

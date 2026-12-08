@@ -11,11 +11,10 @@
 
 namespace hwysha {
 namespace detail {
-namespace {
 
 // 4.2.3: the first 64 bits of the fractional parts of the cube roots of the
 // first 80 primes.
-constexpr uint64_t kK[80] = {
+alignas(16) const uint64_t kSha512K[80] = {
     0x428a2f98d728ae22, 0x7137449123ef65cd, 0xb5c0fbcfec4d3b2f,
     0xe9b5dba58189dbbc, 0x3956c25bf348b538, 0x59f111f1b605d019,
     0x923f82a4af194f9b, 0xab1c5ed5da6d8118, 0xd807aa98a3030242,
@@ -44,6 +43,8 @@ constexpr uint64_t kK[80] = {
     0x431d67c49c100d4c, 0x4cc5d4becb3e42b6, 0x597f299cfc657e2a,
     0x5fcb6fab3ad6faec, 0x6c44198c4a475817,
 };
+
+namespace {
 
 // 5.3.5: SHA-512 initial hash value (square roots of the first 8 primes).
 constexpr uint64_t kIv512[8] = {
@@ -127,7 +128,8 @@ void Sha512BlocksScalar(uint64_t state[8], const uint8_t* blocks,
 
     // Step 3: 80 rounds.
     for (int t = 0; t < 80; ++t) {
-      const uint64_t t1 = h + BigSigma1(e) + Ch(e, f, g) + kK[t] + w[t];
+      const uint64_t t1 =
+          h + BigSigma1(e) + Ch(e, f, g) + kSha512K[t] + w[t];
       const uint64_t t2 = BigSigma0(a) + Maj(a, b, c);
       h = g;
       g = f;

@@ -90,6 +90,10 @@ inline uint64_t RotL64(uint64_t x, int n) {
 #define HWYSHA_TARGET_ARM_SHA2 HWYSHA_TARGET("+sha2")
 #endif
 
+// FEAT_SHA512 (and FEAT_SHA3) are enabled together by "+sha3" in GCC and
+// Clang; it implies "+sha2".
+#define HWYSHA_TARGET_ARM_SHA512 HWYSHA_TARGET("+sha3")
+
 #define HWYSHA_TARGET_X86_SHA HWYSHA_TARGET("sha,sse4.1")
 
 // Forces inlining of small helpers in kernels, so that template-unrolled
@@ -115,6 +119,8 @@ void SecureZero(void* ptr, size_t size) noexcept;
 // SHA-256 round constants (FIPS 180-4, 4.2.2), shared by all SHA-256 kernels.
 // 16-byte aligned so SIMD kernels can load four at a time.
 alignas(16) extern const uint32_t kSha256K[64];
+// SHA-512 round constants (FIPS 180-4, 4.2.3), shared by all SHA-512 kernels.
+alignas(16) extern const uint64_t kSha512K[80];
 
 void Sha256BlocksScalar(uint32_t state[8], const uint8_t* blocks,
                         size_t num_blocks);
@@ -142,6 +148,15 @@ void Sha256BlocksArmv8(uint32_t state[8], const uint8_t* blocks,
                        size_t num_blocks);
 #else
 #define HWYSHA_HAVE_SHA256_ARM 0
+#endif
+
+#if HWY_ARCH_ARM_A64
+#define HWYSHA_HAVE_SHA512_ARM 1
+// Requires CpuFeatures::arm_sha512. sha512_arm.cc
+void Sha512BlocksArmv8(uint64_t state[8], const uint8_t* blocks,
+                       size_t num_blocks);
+#else
+#define HWYSHA_HAVE_SHA512_ARM 0
 #endif
 
 /// The kernel that newly initialized engines use. Thread-safe; selected on
