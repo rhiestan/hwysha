@@ -32,7 +32,7 @@ test vectors (short, long and Monte Carlo tests) on every CI platform.
 | 0 | Repository, CMake, CI on all platforms | done |
 | 1 | Portable scalar reference implementations | done |
 | 2 | NIST CAVP test suite (doctest) | done |
-| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8) and SHA-512 (ARMv8.2, Highway) **done**; x86 SHA512 extension, Keccak | in progress |
+| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8) and SHA-512 (ARMv8.2, Highway), Keccak (unrolled) **done**; x86 SHA512 extension, ARM SHA3 | in progress |
 | 4 | Benchmarks against OpenSSL | planned |
 | 5 | Complete documentation, GitHub Pages | in progress |
 
@@ -52,9 +52,11 @@ clang 22; OpenSSL 3.2.1 via `openssl speed -evp`:
 | SHA-512 (Highway) | 64 B   | 303   | 202   | 188 |
 |                   | 1 KiB  | 743   | 675   | 379 |
 |                   | 16 KiB | 875   | 894   | 443 |
+| SHA3-256 (unrolled) | 64 B | 195   | 164   | 120 |
+|                   | 1 KiB  | 479   | 513   | 303 |
+|                   | 16 KiB | 591   | 606   | 338 |
 
-With MSVC the SHA-512 Highway kernel reaches 742 MB/s at 16 KiB. SHA-3 still
-uses the scalar kernel; an accelerated version follows.
+With MSVC, at 16 KiB, SHA-512 reaches 746 MB/s and SHA3-256 482 MB/s.
 
 ## Quick start
 

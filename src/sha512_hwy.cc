@@ -52,31 +52,81 @@ HWY_INLINE V SmallSigma1(V x) {
                   hn::ShiftRight<6>(x));
 }
 
-// Pair n = W[2n], W[2n+1] lives in w[n % 8]. For n >= 8 (6.4.2 step 1):
+// The 16 most recent message words as eight pairs; pair n = W[2n], W[2n+1]
+// lives in slot n % 8. Slot indices are template parameters, so with the
+// array version all of them are compile-time constants and the compiler
+// keeps the eight vectors in registers.
+//
+// SVE and RVV vector types are "sizeless": they cannot be array elements or
+// class members. On those targets the pairs live in memory instead and are
+// loaded when used; this is the only difference.
+#if HWY_TARGET_IS_SVE || HWY_TARGET == HWY_RVV
+class Schedule {
+ public:
+  template <int J>
+  HWY_INLINE V Get() const {
+    return hn::Load(D(), words_ + 2 * J);
+  }
+  template <int J>
+  HWY_INLINE void Set(V v) {
+    hn::Store(v, D(), words_ + 2 * J);
+  }
+
+ private:
+  HWY_ALIGN uint64_t words_[16];
+};
+#else
+class Schedule {
+ public:
+  template <int J>
+  HWY_INLINE V Get() const {
+    return pairs_[J];
+  }
+  template <int J>
+  HWY_INLINE void Set(V v) {
+    pairs_[J] = v;
+  }
+
+ private:
+  V pairs_[8];
+};
+#endif
+
+// Pair n of the schedule for n >= 8 (6.4.2 step 1):
 //   W[t] = s1(W[t-2]) + W[t-7] + s0(W[t-15]) + W[t-16],  t = 2n, 2n+1
 // W[t-2] and W[t-16] are whole pairs; W[t-7] and W[t-15] straddle two pairs
 // and are assembled with CombineShiftRightBytes. The new pair replaces pair
-// n-8 in slot J = n % 8, which is a template parameter so that all slot
-// indices are compile-time constants and w[] stays in registers.
+// n-8 in slot J = n % 8.
 template <int J>
-HWY_INLINE void SchedulePair(V* w) {
+HWY_INLINE void SchedulePair(Schedule& w) {
   const D d;
-  const V w2 = w[(J + 7) % 8];  // n-1
-  const V w7 = hn::CombineShiftRightBytes<8>(d, w[(J + 5) % 8], w[(J + 4) % 8]);
-  const V w15 = hn::CombineShiftRightBytes<8>(d, w[(J + 1) % 8], w[J]);
-  w[J] = hn::Add(hn::Add(SmallSigma1(w2), w7), hn::Add(SmallSigma0(w15), w[J]));
+  const V w2 = w.Get<(J + 7) % 8>();  // pair n-1
+  const V w7 = hn::CombineShiftRightBytes<8>(d, w.Get<(J + 5) % 8>(),
+                                             w.Get<(J + 4) % 8>());
+  const V w15 =
+      hn::CombineShiftRightBytes<8>(d, w.Get<(J + 1) % 8>(), w.Get<J>());
+  w.Set<J>(hn::Add(hn::Add(SmallSigma1(w2), w7),
+                   hn::Add(SmallSigma0(w15), w.Get<J>())));
 }
 
 // Stores W + K of pair n (in slot J) for the scalar rounds.
 template <int J>
-HWY_INLINE void StoreWK(const V* w, size_t n, uint64_t* wk) {
+HWY_INLINE void StoreWK(const Schedule& w, size_t n, uint64_t* wk) {
   const D d;
-  hn::Store(hn::Add(w[J], hn::Load(d, kSha512K + 2 * n)), d, wk + 2 * n);
+  hn::Store(hn::Add(w.Get<J>(), hn::Load(d, kSha512K + 2 * n)), d, wk + 2 * n);
+}
+
+// Loads message words 2J, 2J+1 (big-endian in memory) into slot J.
+template <int J>
+HWY_INLINE void LoadMessage(Schedule& w, const uint8_t* block) {
+  const hn::Repartition<uint8_t, D> d8;
+  w.Set<J>(
+      hn::ReverseLaneBytes(hn::BitCast(D(), hn::LoadU(d8, block + 16 * J))));
 }
 
 // Pairs n .. n+3 (n % 8 == J) of the schedule, as W + K.
 template <int J>
-HWY_INLINE void ScheduleFourPairs(V* w, size_t n, uint64_t* wk) {
+HWY_INLINE void ScheduleFourPairs(Schedule& w, size_t n, uint64_t* wk) {
   SchedulePair<J + 0>(w);
   StoreWK<J + 0>(w, n + 0, wk);
   SchedulePair<J + 1>(w);
@@ -147,15 +197,18 @@ HWY_INLINE void EightRounds(uint64_t& a, uint64_t& b, uint64_t& c, uint64_t& d,
 
 void Sha512BlocksHwy(uint64_t* HWY_RESTRICT state,
                      const uint8_t* HWY_RESTRICT blocks, size_t num_blocks) {
-  const hn::Repartition<uint8_t, D> d8;
   HWY_ALIGN uint64_t wk[80];
   for (; num_blocks != 0; --num_blocks, blocks += 128) {
     // The 16 message words; each is big-endian in memory.
-    V w[8];
-    for (int i = 0; i < 8; ++i) {
-      w[i] = hn::ReverseLaneBytes(
-          hn::BitCast(D(), hn::LoadU(d8, blocks + 16 * i)));
-    }
+    Schedule w;
+    LoadMessage<0>(w, blocks);
+    LoadMessage<1>(w, blocks);
+    LoadMessage<2>(w, blocks);
+    LoadMessage<3>(w, blocks);
+    LoadMessage<4>(w, blocks);
+    LoadMessage<5>(w, blocks);
+    LoadMessage<6>(w, blocks);
+    LoadMessage<7>(w, blocks);
     // W + K for rounds 0..15; the rest is computed during the rounds.
     StoreWK<0>(w, 0, wk);
     StoreWK<1>(w, 1, wk);

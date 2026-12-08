@@ -106,6 +106,7 @@ const Implementation<Sha512BlocksFn> kSha512Impls[] = {
 };
 
 const Implementation<KeccakPermuteFn> kKeccakImpls[] = {
+    {"unrolled", &KeccakPermuteUnrolled, nullptr},
     {"scalar", &KeccakPermuteScalar, nullptr},
 };
 

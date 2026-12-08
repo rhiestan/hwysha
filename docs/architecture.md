@@ -127,9 +127,10 @@ OpenSSL fast:
 
 hwysha therefore combines two techniques:
 
-1. **Highway kernels** where SIMD helps generically: the Keccak permutation
-   (Highway's `Xor3` maps to `vpternlogq` on AVX-512 and `EOR3` on ARM with
-   SHA3), and the SHA-512 message schedule on AVX2.
+1. **Highway kernels**, compiled once per Highway target: the SHA-512
+   message schedule runs on Highway vectors, and the scalar parts (SHA-512
+   rounds, the Keccak permutation) benefit from each target's instruction
+   set, e.g. BMI1 `andn` and BMI2 `rorx` on AVX2.
 2. **Intrinsic kernels** for SHA-NI and the ARMv8 crypto extensions, kept in
    small, separately compiled files. Highway's CPU detection
    (`hwy::SupportedTargets()`) and target attributes decide when they may run.
@@ -140,7 +141,25 @@ hwysha therefore combines two techniques:
 |--------|--------|-------|-------|
 | SHA-256 | `SHA-NI` (`src/sha256_x86.cc`) | `ARMv8-SHA2` (`src/sha256_arm.cc`) | done |
 | SHA-512 | `Highway` (`src/sha512_hwy.cc`); SHA512 extension planned | `ARMv8-SHA512` (`src/sha512_arm.cc`); `Highway` otherwise | done (x86 SHA512 extension planned) |
-| Keccak  | Highway (AVX2 / AVX-512) | Highway NEON + SHA3 instructions | planned |
+| Keccak  | `unrolled` (`src/keccak_hwy.cc`) | `unrolled`; ARMv8.2 SHA3 instructions planned | done (ARM SHA3 planned) |
+
+### Keccak, unrolled
+
+For a single message, Keccak-f[1600] does not vectorize well: its 25 lanes
+are rotated by 25 different amounts, and the steps mix lanes across rows
+and columns. `src/keccak_hwy.cc` is therefore scalar, but organized for
+speed:
+
+- Every lane index is a compile-time constant; the code was generated from
+  the step-mapping definitions of FIPS 202.
+- Each round is computed **one output row at a time**: theta, rho and pi
+  produce the five lanes that chi combines into a row just before chi
+  needs them, as in the Keccak team's optimized code. Few values are alive
+  at once, which matters on x86-64 with 16 general-purpose registers.
+- Rounds alternate between two copies of the state, so no lane is copied.
+
+It is compiled per Highway target, so on AVX2 machines chi uses `andn` and
+rotations use `rorx`. The reference loop in `src/sha3.cc` stays as `scalar`.
 
 ### SHA-512 with Highway
 
@@ -189,6 +208,7 @@ Platform notes:
 | `src/sha256_arm.cc` | SHA-256 with the ARMv8 Cryptographic Extension |
 | `src/sha512_arm.cc` | SHA-512 with the ARMv8.2 SHA512 instructions |
 | `src/sha512_hwy.cc` | SHA-512 with Highway (vector schedule, scalar rounds) |
+| `src/keccak_hwy.cc` | Keccak-f[1600], unrolled and row-wise, per Highway target |
 | `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |
 | `tools/hwysum.cc` | command line tool |
 | `tests/` | doctest suite, NIST vectors in `tests/vectors/` |
