@@ -173,7 +173,10 @@ speed:
 - Rounds alternate between two copies of the state, so no lane is copied.
 
 It is compiled per Highway target, so on AVX2 machines chi uses `andn` and
-rotations use `rorx`. The reference loop in `src/sha3.cc` stays as `scalar`.
+rotations use `rorx`. The file is built with SLP vectorization disabled
+(`-fno-slp-vectorize`, as Highway does for its own sources): for AVX-512
+targets Clang otherwise moves parts of the round into vector registers,
+which made the kernel 2.5x slower on AMD Zen 4. The reference loop in `src/sha3.cc` stays as `scalar`.
 
 ### SHA-512 with Highway
 

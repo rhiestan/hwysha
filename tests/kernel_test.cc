@@ -5,6 +5,7 @@
 // must produce exactly the same results as the scalar reference kernel for
 // many message lengths and (mis)alignments.
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -27,8 +28,11 @@ TEST_CASE("Kernel registry") {
     const std::vector<std::string> names = hwysha::AvailableKernels(kernel);
     REQUIRE(!names.empty());
     CHECK(names.back() == "scalar");
-    // The default is the best (first) available implementation.
-    CHECK(names.front() == hwysha::KernelName(kernel));
+    // The default is one of the available implementations. Usually the
+    // first, but a kernel may be skipped where it is known to be slower than
+    // the next one (see dispatch.cc).
+    const std::string automatic = hwysha::KernelName(kernel);
+    CHECK(std::find(names.begin(), names.end(), automatic) != names.end());
 
     for (const std::string& name : names) {
       CHECK(hwysha::SelectKernel(kernel, name.c_str()));
@@ -36,7 +40,7 @@ TEST_CASE("Kernel registry") {
     }
     CHECK_FALSE(hwysha::SelectKernel(kernel, "no-such-kernel"));
     CHECK(hwysha::SelectKernel(kernel, nullptr));  // back to automatic
-    CHECK(names.front() == hwysha::KernelName(kernel));
+    CHECK(automatic == hwysha::KernelName(kernel));
   }
 }
 

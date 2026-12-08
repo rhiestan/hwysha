@@ -116,6 +116,21 @@ add_library(hwysha
 )
 add_library(hwysha::hwysha ALIAS hwysha)
 
+# keccak_hwy.cc is deliberately scalar code. For AVX-512 targets, Clang's
+# SLP vectorizer turns parts of it into vector instructions with many moves
+# between general-purpose and vector registers, which measured 2.5x slower
+# on AMD Zen 4. Keep it scalar on every target.
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+  set_source_files_properties(src/keccak_hwy.cc PROPERTIES
+    COMPILE_OPTIONS "/clang:-fno-slp-vectorize")
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  set_source_files_properties(src/keccak_hwy.cc PROPERTIES
+    COMPILE_OPTIONS "-fno-slp-vectorize")
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set_source_files_properties(src/keccak_hwy.cc PROPERTIES
+    COMPILE_OPTIONS "-fno-tree-slp-vectorize")
+endif()
+
 target_include_directories(hwysha
   PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
