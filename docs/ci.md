@@ -38,7 +38,9 @@ Each matrix job:
 
 1. checks out the repository including the Highway submodule;
 2. configures a Release build with warnings as errors;
-3. builds, prints `hwysum --info` (active kernels and Highway targets);
+3. builds, prints `hwysum --info` (active kernels and Highway targets) and
+   `hwysum --bench` (throughput of every kernel on the runner's CPU; hosted
+   runners are shared, so treat the numbers as indicative);
 4. runs the full test suite (NIST vectors + API tests);
 5. installs, then builds and runs `tests/package` against the installation,
    proving that `find_package(hwysha)` works;

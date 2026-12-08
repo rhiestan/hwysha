@@ -6,9 +6,11 @@
 //
 //   hwysum [-a ALGORITHM] [-l BITS] [FILE...]
 //   hwysum --info
+//   hwysum --bench
 //
 // With no FILE, or when FILE is "-", standard input is read.
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -90,7 +92,8 @@ const Algorithm kAlgorithms[] = {
 void PrintUsage() {
   std::printf(
       "Usage: hwysum [-a ALGORITHM] [-l BITS] [FILE...]\n"
-      "       hwysum --info\n\n"
+      "       hwysum --info\n"
+      "       hwysum --bench\n\n"
       "Prints checksums in the format of sha256sum. With no FILE, or when\n"
       "FILE is -, reads standard input.\n\n"
       "  -a ALGORITHM  one of:");
@@ -99,6 +102,7 @@ void PrintUsage() {
       "\n                (default: sha256)\n"
       "  -l BITS       output length for shake128/shake256 (multiple of 8)\n"
       "  --info        show version and the code paths used on this CPU\n"
+      "  --bench       measure the throughput of every code path on this CPU\n"
       "  -h, --help    show this help\n");
 }
 
@@ -122,6 +126,54 @@ void PrintInfo() {
   }
 }
 
+// Throughput of Hasher::Hash on `size`-byte messages in MB/s: the best of
+// five runs of about 0.1 s each, to filter out interruptions.
+template <class Hasher>
+double MeasureMBps(size_t size) {
+  using Clock = std::chrono::steady_clock;
+  const std::vector<uint8_t> message(size, 0x5a);
+  double best = 0;
+  unsigned sink = 0;  // consumes the digests so the work is not optimized away
+  for (int run = 0; run < 5; ++run) {
+    size_t bytes = 0;
+    const Clock::time_point start = Clock::now();
+    double seconds = 0;
+    while (seconds < 0.1) {
+      for (int i = 0; i < 16; ++i) {
+        sink += Hasher::Hash(message.data(), message.size())[0];
+        bytes += size;
+      }
+      seconds = std::chrono::duration<double>(Clock::now() - start).count();
+    }
+    const double mbps = static_cast<double>(bytes) / seconds / 1e6;
+    if (mbps > best) best = mbps;
+  }
+  if (sink == 1) std::printf(" ");
+  return best;
+}
+
+template <class Hasher>
+void BenchFamily(const char* algorithm, hwysha::Kernel kernel) {
+  for (const std::string& name : hwysha::AvailableKernels(kernel)) {
+    hwysha::SelectKernel(kernel, name.c_str());
+    std::printf("%-9s %-13s", algorithm, name.c_str());
+    for (size_t size : {size_t{64}, size_t{1024}, size_t{16384}}) {
+      std::printf(" %9.0f", MeasureMBps<Hasher>(size));
+    }
+    std::printf("\n");
+  }
+  hwysha::SelectKernel(kernel, nullptr);  // back to automatic selection
+}
+
+void PrintBench() {
+  std::printf("hwysha %s, MB/s by message size\n", hwysha::Version());
+  std::printf("%-9s %-13s %9s %9s %9s\n", "", "kernel", "64 B", "1 KiB",
+              "16 KiB");
+  BenchFamily<hwysha::Sha256>("sha256", hwysha::Kernel::kSha256);
+  BenchFamily<hwysha::Sha512>("sha512", hwysha::Kernel::kSha512);
+  BenchFamily<hwysha::Sha3_256>("sha3-256", hwysha::Kernel::kKeccak);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -136,6 +188,9 @@ int main(int argc, char** argv) {
       return 0;
     } else if (arg == "--info") {
       PrintInfo();
+      return 0;
+    } else if (arg == "--bench") {
+      PrintBench();
       return 0;
     } else if (arg == "-a" && i + 1 < argc) {
       const std::string name = argv[++i];

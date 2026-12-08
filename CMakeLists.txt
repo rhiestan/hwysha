@@ -111,6 +111,7 @@ add_library(hwysha
   src/sha512_x86.cc   # empty unless compiling for x86-64 with SHA512 support
   src/sha512_hwy.cc   # compiled once per Highway SIMD target
   src/sha3.cc
+  src/keccak_arm.cc   # empty unless compiling for ARM64
   src/keccak_hwy.cc   # compiled once per Highway target
 )
 add_library(hwysha::hwysha ALIAS hwysha)

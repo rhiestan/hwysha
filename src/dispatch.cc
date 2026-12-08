@@ -109,6 +109,9 @@ const Implementation<Sha512BlocksFn> kSha512Impls[] = {
 };
 
 const Implementation<KeccakPermuteFn> kKeccakImpls[] = {
+#if HWYSHA_HAVE_KECCAK_ARM
+    {"ARMv8-SHA3", &KeccakPermuteArmv8, &CpuFeatures::arm_sha3},
+#endif
     {"unrolled", &KeccakPermuteUnrolled, nullptr},
     {"scalar", &KeccakPermuteScalar, nullptr},
 };

@@ -95,6 +95,7 @@ inline uint64_t RotL64(uint64_t x, int n) {
 // FEAT_SHA512 (and FEAT_SHA3) are enabled together by "+sha3" in GCC and
 // Clang; it implies "+sha2".
 #define HWYSHA_TARGET_ARM_SHA512 HWYSHA_TARGET("+sha3")
+#define HWYSHA_TARGET_ARM_SHA3 HWYSHA_TARGET("+sha3")
 
 #define HWYSHA_TARGET_X86_SHA HWYSHA_TARGET("sha,sse4.1")
 #define HWYSHA_TARGET_X86_SHA512 HWYSHA_TARGET("sha512,avx2")
@@ -204,6 +205,14 @@ void Sha512BlocksArmv8(uint64_t state[8], const uint8_t* blocks,
                        size_t num_blocks);
 #else
 #define HWYSHA_HAVE_SHA512_ARM 0
+#endif
+
+#if HWY_ARCH_ARM_A64
+#define HWYSHA_HAVE_KECCAK_ARM 1
+// Requires CpuFeatures::arm_sha3. keccak_arm.cc
+void KeccakPermuteArmv8(uint64_t state[25]);
+#else
+#define HWYSHA_HAVE_KECCAK_ARM 0
 #endif
 
 /// The kernel that newly initialized engines use. Thread-safe; selected on

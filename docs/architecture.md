@@ -141,7 +141,7 @@ hwysha therefore combines two techniques:
 |--------|--------|-------|-------|
 | SHA-256 | `SHA-NI` (`src/sha256_x86.cc`) | `ARMv8-SHA2` (`src/sha256_arm.cc`) | done |
 | SHA-512 | `x86-SHA512` (`src/sha512_x86.cc`, Arrow Lake, Lunar Lake and later; needs GCC 14, Clang 18 or MSVC 17.14); `Highway` otherwise | `ARMv8-SHA512` (`src/sha512_arm.cc`); `Highway` otherwise | done |
-| Keccak  | `unrolled` (`src/keccak_hwy.cc`) | `unrolled`; ARMv8.2 SHA3 instructions planned | done (ARM SHA3 planned) |
+| Keccak  | `unrolled` (`src/keccak_hwy.cc`) | `ARMv8-SHA3` (`src/keccak_arm.cc`); `unrolled` otherwise | done |
 
 ### Keccak, unrolled
 
@@ -210,6 +210,7 @@ Platform notes:
 | `src/sha512_x86.cc` | SHA-512 with the x86 SHA512 extension |
 | `src/sha512_hwy.cc` | SHA-512 with Highway (vector schedule, scalar rounds) |
 | `src/keccak_hwy.cc` | Keccak-f[1600], unrolled and row-wise, per Highway target |
+| `src/keccak_arm.cc` | Keccak-f[1600] with the ARMv8.2 SHA3 instructions |
 | `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |
 | `tools/hwysum.cc` | command line tool |
 | `tests/` | doctest suite, NIST vectors in `tests/vectors/` |

@@ -99,6 +99,7 @@ jobs:
         run: |
           exe=$(find build -type f \( -name hwysum -o -name hwysum.exe \) | head -1)
           "$exe" --info
+          "$exe" --bench
 
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure

@@ -32,7 +32,7 @@ test vectors (short, long and Monte Carlo tests) on every CI platform.
 | 0 | Repository, CMake, CI on all platforms | done |
 | 1 | Portable scalar reference implementations | done |
 | 2 | NIST CAVP test suite (doctest) | done |
-| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8) and SHA-512 (x86 SHA512, ARMv8.2, Highway), Keccak (unrolled) **done**; ARM SHA3 | in progress |
+| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8), SHA-512 (x86 SHA512, ARMv8.2, Highway), Keccak (unrolled, ARMv8.2 SHA3) | done |
 | 4 | Benchmarks against OpenSSL | planned |
 | 5 | Complete documentation, GitHub Pages | in progress |
 
@@ -117,7 +117,8 @@ A small command line tool with the output format of `sha256sum`:
 $ printf abc | hwysum -a sha3-256
 3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532  -
 $ hwysum -a shake128 -l 128 file.bin
-$ hwysum --info
+$ hwysum --info     # active kernels on this CPU
+$ hwysum --bench    # throughput of every kernel on this CPU
 ```
 
 Prebuilt binaries for all platforms are attached to each
