@@ -6,8 +6,8 @@ All automation lives in `.github/workflows/ci.yml`.
 
 | Event | What runs |
 |-------|-----------|
-| Pull request | `build` matrix + `sanitize` |
-| Push to `main` | `build` matrix + `sanitize`; packages uploaded as workflow artifacts |
+| Pull request | `build` matrix + `sanitize` + `sde` |
+| Push to `main` | `build` matrix + `sanitize` + `sde`; packages uploaded as workflow artifacts |
 | Push of a tag `v*` | as above, then `release` publishes the packages |
 | Manual (`workflow_dispatch`) | as for a push |
 
@@ -25,6 +25,14 @@ All automation lives in `.github/workflows/ci.yml`.
 | macos-arm64 | macos-15 | AppleClang | ARM64 |
 | macos-x64 | macos-15-intel | AppleClang | x86-64 |
 | sanitize | ubuntu-24.04 | Clang, ASan + UBSan | x86-64 |
+| linux-x64-sde-arrowlake | ubuntu-24.04 | Clang, run under Intel SDE `-arl` | x86-64 |
+
+The `sde` job runs the tests under Intel's Software Development Emulator
+emulating an Arrow Lake CPU, which covers kernels for instructions the
+hosted runners lack (the SHA512 extension). It first checks with
+`hwysum --info` that the `x86-SHA512` kernel is selected. The emulator is
+installed by the `petarpetrovt/setup-sde` action; using it means accepting
+Intel's SDE license.
 
 Each matrix job:
 
@@ -63,6 +71,5 @@ share/doc/hwysha                 LICENSE, README.md
 
 ## Planned additions
 
-- Intel SDE job to run AVX-512 / SHA-NI kernels regardless of runner CPU.
 - Benchmark job publishing hwysha-vs-OpenSSL results as an artifact.
 - Documentation site on GitHub Pages.

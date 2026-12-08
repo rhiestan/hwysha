@@ -97,6 +97,7 @@ inline uint64_t RotL64(uint64_t x, int n) {
 #define HWYSHA_TARGET_ARM_SHA512 HWYSHA_TARGET("+sha3")
 
 #define HWYSHA_TARGET_X86_SHA HWYSHA_TARGET("sha,sse4.1")
+#define HWYSHA_TARGET_X86_SHA512 HWYSHA_TARGET("sha512,avx2")
 
 // Forces inlining of small helpers in kernels, so that template-unrolled
 // rounds compile to straight-line code on every compiler.
@@ -154,6 +155,26 @@ void Sha256BlocksShaNi(uint32_t state[8], const uint8_t* blocks,
                        size_t num_blocks);
 #else
 #define HWYSHA_HAVE_SHA256_X86 0
+#endif
+
+// The SHA512 intrinsics are recent: GCC 14 and Clang 18 (both ship
+// <sha512intrin.h>; __has_builtin is no help, as Clang reports x86 builtins
+// only when the target feature is enabled for the whole file), MSVC 17.14
+// (earlier MSVC versions may have them too, but have not been checked).
+#if HWY_ARCH_X86_64 && !HWY_COMPILER_MSVC && defined(__has_include)
+#if __has_include(<sha512intrin.h>)
+#define HWYSHA_HAVE_SHA512_X86 1
+#endif
+#elif HWY_ARCH_X86_64 && HWY_COMPILER_MSVC && _MSC_VER >= 1944
+#define HWYSHA_HAVE_SHA512_X86 1
+#endif
+#ifndef HWYSHA_HAVE_SHA512_X86
+#define HWYSHA_HAVE_SHA512_X86 0
+#endif
+#if HWYSHA_HAVE_SHA512_X86
+// Requires CpuFeatures::x86_sha512. sha512_x86.cc
+void Sha512BlocksX86(uint64_t state[8], const uint8_t* blocks,
+                     size_t num_blocks);
 #endif
 
 #if HWY_ARCH_ARM_A64

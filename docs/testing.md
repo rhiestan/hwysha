@@ -92,6 +92,7 @@ about ten blocks, with input pointers at 16 different alignments, and for a
 The test binary starts by listing the kernels it will test, so each CI log
 shows what was covered on that runner.
 
-Planned: running the x86 tests under the Intel Software Development
-Emulator (SDE) in CI, to cover instruction sets the runner's CPU lacks
-(e.g. the SHA512 extension).
+Kernels for instructions that no hosted runner has, currently the x86
+SHA512 extension, are tested by running the whole suite under the Intel
+Software Development Emulator (SDE) in CI; see [ci.md](ci.md). Locally,
+with SDE installed: `sde64 -arl -- build/bin/hwysha_tests`.

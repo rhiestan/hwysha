@@ -140,7 +140,7 @@ hwysha therefore combines two techniques:
 | Kernel | x86-64 | ARM64 | State |
 |--------|--------|-------|-------|
 | SHA-256 | `SHA-NI` (`src/sha256_x86.cc`) | `ARMv8-SHA2` (`src/sha256_arm.cc`) | done |
-| SHA-512 | `Highway` (`src/sha512_hwy.cc`); SHA512 extension planned | `ARMv8-SHA512` (`src/sha512_arm.cc`); `Highway` otherwise | done (x86 SHA512 extension planned) |
+| SHA-512 | `x86-SHA512` (`src/sha512_x86.cc`, Arrow Lake, Lunar Lake and later; needs GCC 14, Clang 18 or MSVC 17.14); `Highway` otherwise | `ARMv8-SHA512` (`src/sha512_arm.cc`); `Highway` otherwise | done |
 | Keccak  | `unrolled` (`src/keccak_hwy.cc`) | `unrolled`; ARMv8.2 SHA3 instructions planned | done (ARM SHA3 planned) |
 
 ### Keccak, unrolled
@@ -207,6 +207,7 @@ Platform notes:
 | `src/sha256_x86.cc` | SHA-256 with SHA-NI |
 | `src/sha256_arm.cc` | SHA-256 with the ARMv8 Cryptographic Extension |
 | `src/sha512_arm.cc` | SHA-512 with the ARMv8.2 SHA512 instructions |
+| `src/sha512_x86.cc` | SHA-512 with the x86 SHA512 extension |
 | `src/sha512_hwy.cc` | SHA-512 with Highway (vector schedule, scalar rounds) |
 | `src/keccak_hwy.cc` | Keccak-f[1600], unrolled and row-wise, per Highway target |
 | `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |

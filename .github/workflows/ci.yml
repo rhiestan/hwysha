@@ -149,10 +149,37 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
+  # Kernels for instructions the hosted runners lack (the x86 SHA512
+  # extension) run under Intel's Software Development Emulator, emulating an
+  # Arrow Lake CPU.
+  sde:
+    name: linux-x64-sde-arrowlake
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Setup Intel SDE
+        uses: petarpetrovt/setup-sde@v6.0
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+          -DHWYSHA_WARNINGS_AS_ERRORS=ON -DHWYSHA_INSTALL=OFF
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Check kernel selection under SDE
+        run: |
+          "$SDE_PATH/sde64" -arl -- build/bin/hwysum --info | tee info.txt
+          grep -q "SHA-512 kernel: *x86-SHA512" info.txt
+      - name: Test under SDE
+        run: '"$SDE_PATH/sde64" -arl -- build/bin/hwysha_tests'
+
   release:
     name: Publish release
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [build, sanitize]
+    needs: [build, sanitize, sde]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

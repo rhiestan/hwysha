@@ -32,7 +32,7 @@ test vectors (short, long and Monte Carlo tests) on every CI platform.
 | 0 | Repository, CMake, CI on all platforms | done |
 | 1 | Portable scalar reference implementations | done |
 | 2 | NIST CAVP test suite (doctest) | done |
-| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8) and SHA-512 (ARMv8.2, Highway), Keccak (unrolled) **done**; x86 SHA512 extension, ARM SHA3 | in progress |
+| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8) and SHA-512 (x86 SHA512, ARMv8.2, Highway), Keccak (unrolled) **done**; ARM SHA3 | in progress |
 | 4 | Benchmarks against OpenSSL | planned |
 | 5 | Complete documentation, GitHub Pages | in progress |
 

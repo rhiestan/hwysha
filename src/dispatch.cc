@@ -101,6 +101,9 @@ const Implementation<Sha512BlocksFn> kSha512Impls[] = {
 #if HWYSHA_HAVE_SHA512_ARM
     {"ARMv8-SHA512", &Sha512BlocksArmv8, &CpuFeatures::arm_sha512},
 #endif
+#if HWYSHA_HAVE_SHA512_X86
+    {"x86-SHA512", &Sha512BlocksX86, &CpuFeatures::x86_sha512},
+#endif
     {"Highway", &Sha512BlocksHighway, nullptr},
     {"scalar", &Sha512BlocksScalar, nullptr},
 };
