@@ -84,9 +84,23 @@ OS macros (`hwy/detect_compiler_arch.h`).
 ## Dispatch
 
 `src/dispatch.cc` holds one table per family, best implementation first,
-each entry naming the CPU feature it needs; `scalar` is always last. On
-first use (thread-safe static initialization) the first supported entry
-becomes active. Each engine copies the active kernel pointer in `Init()`, so
+each entry naming the CPU feature it needs; `scalar` is always last. An
+entry may also name a condition under which it is worth using. On first use
+(thread-safe static initialization) the first entry that is supported and
+worthwhile becomes active.
+
+Two kernels have such a condition, both based on measurements on the CI
+runners (`hwysum --bench`):
+
+- `ARMv8-SHA3` is chosen only on Apple CPUs. On Arm Neoverse cores (N2),
+  Keccak with the SHA3 instructions is about 40% slower than the scalar
+  `unrolled` kernel; OpenSSL makes the same choice.
+- `Highway` (SHA-512) is chosen only if Highway has a real SIMD target. With
+  MSVC for ARM64, Highway only offers EMU128 (vectors emulated in memory),
+  and the kernel is about 3x slower than `scalar`.
+
+Kernels that are supported but not worthwhile remain available for tests,
+benchmarks and `SelectKernel()`. Each engine copies the active kernel pointer in `Init()`, so
 the hot path is a single indirect call per batch of blocks.
 
 `hwysha::AvailableKernels()` lists the implementations the CPU supports and
@@ -141,7 +155,7 @@ hwysha therefore combines two techniques:
 |--------|--------|-------|-------|
 | SHA-256 | `SHA-NI` (`src/sha256_x86.cc`) | `ARMv8-SHA2` (`src/sha256_arm.cc`) | done |
 | SHA-512 | `x86-SHA512` (`src/sha512_x86.cc`, Arrow Lake, Lunar Lake and later; needs GCC 14, Clang 18 or MSVC 17.14); `Highway` otherwise | `ARMv8-SHA512` (`src/sha512_arm.cc`); `Highway` otherwise | done |
-| Keccak  | `unrolled` (`src/keccak_hwy.cc`) | `ARMv8-SHA3` (`src/keccak_arm.cc`); `unrolled` otherwise | done |
+| Keccak  | `unrolled` (`src/keccak_hwy.cc`) | `ARMv8-SHA3` (`src/keccak_arm.cc`) on Apple; `unrolled` otherwise | done |
 
 ### Keccak, unrolled
 

@@ -257,6 +257,15 @@ void Sha512BlocksHighway(uint64_t state[8], const uint8_t* blocks,
   HWY_DYNAMIC_DISPATCH(Sha512BlocksHwy)(state, blocks, num_blocks);
 }
 
+bool Sha512HighwayWorthwhile() {
+  // The best target compiled into this file that the CPU supports (lower
+  // bits are better targets). EMU128 emulates vectors with arrays in memory,
+  // e.g. on MSVC for ARM64, and is much slower than the scalar kernel.
+  const int64_t targets = hwy::SupportedTargets() & HWY_TARGETS;
+  const int64_t best = targets & -targets;
+  return best != HWY_EMU128 && best != HWY_SCALAR;
+}
+
 }  // namespace detail
 }  // namespace hwysha
 #endif  // HWY_ONCE

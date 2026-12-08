@@ -192,6 +192,9 @@ void Sha256BlocksArmv8(uint32_t state[8], const uint8_t* blocks,
 // sha512_hwy.cc
 void Sha512BlocksHighway(uint64_t state[8], const uint8_t* blocks,
                          size_t num_blocks);
+// Whether the Highway kernel beats the scalar one here: false if the best
+// Highway target only emulates vectors (EMU128, e.g. MSVC for ARM64).
+bool Sha512HighwayWorthwhile();
 
 // Keccak-f[1600] unrolled and computed row by row, compiled per Highway
 // target for its scalar instruction set (e.g. BMI1 andn, BMI2 rorx).

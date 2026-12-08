@@ -4,8 +4,10 @@
 // Kernel registry, selection and runtime introspection.
 //
 // For each algorithm family there is a table of implementations, best first,
-// each with the CPU feature it requires. On first use the first entry whose
-// feature is present becomes the active kernel. Engines read the active
+// each with the CPU feature it requires and, optionally, a condition under
+// which it is worth using. On first use the first entry that is supported
+// and worthwhile becomes the active kernel. An entry that is supported but
+// not worthwhile stays available (for tests, benchmarks and SelectKernel()). Engines read the active
 // kernel once per message (in Init()), so changing it with SelectKernel()
 // affects messages started afterwards and never a message in progress.
 
@@ -30,9 +32,15 @@ struct Implementation {
   Fn fn;
   // Member of CpuFeatures that must be true, or nullptr if always usable.
   bool CpuFeatures::* required;
+  // Whether this implementation beats the ones after it on this machine, or
+  // nullptr if it always does. Consulted only for automatic selection.
+  bool (*worthwhile)();
 
   bool Supported() const {
     return required == nullptr || GetCpuFeatures().*required;
+  }
+  bool Preferred() const {
+    return Supported() && (worthwhile == nullptr || worthwhile());
   }
 };
 
@@ -75,7 +83,7 @@ class Family {
  private:
   const Implementation<Fn>* Best() const {
     for (size_t i = 0; i < count_; ++i) {
-      if (impls_[i].Supported()) return &impls_[i];
+      if (impls_[i].Preferred()) return &impls_[i];
     }
     return &impls_[count_ - 1];  // unreachable: scalar is always supported
   }
@@ -87,33 +95,42 @@ class Family {
 
 // ---------------------------------------------------------------- tables
 
+#if HWYSHA_HAVE_KECCAK_ARM
+// The SHA3 instructions are fast on Apple cores, but on Arm Neoverse cores
+// (measured on N2) the Keccak kernel using them is about 40% slower than
+// the scalar "unrolled" kernel, which can issue more instructions per cycle.
+// OpenSSL makes the same choice.
+bool ArmSha3Worthwhile() { return HWY_OS_APPLE; }
+#endif
+
 const Implementation<Sha256BlocksFn> kSha256Impls[] = {
 #if HWYSHA_HAVE_SHA256_X86
-    {"SHA-NI", &Sha256BlocksShaNi, &CpuFeatures::x86_sha},
+    {"SHA-NI", &Sha256BlocksShaNi, &CpuFeatures::x86_sha, nullptr},
 #endif
 #if HWYSHA_HAVE_SHA256_ARM
-    {"ARMv8-SHA2", &Sha256BlocksArmv8, &CpuFeatures::arm_sha2},
+    {"ARMv8-SHA2", &Sha256BlocksArmv8, &CpuFeatures::arm_sha2, nullptr},
 #endif
-    {"scalar", &Sha256BlocksScalar, nullptr},
+    {"scalar", &Sha256BlocksScalar, nullptr, nullptr},
 };
 
 const Implementation<Sha512BlocksFn> kSha512Impls[] = {
 #if HWYSHA_HAVE_SHA512_ARM
-    {"ARMv8-SHA512", &Sha512BlocksArmv8, &CpuFeatures::arm_sha512},
+    {"ARMv8-SHA512", &Sha512BlocksArmv8, &CpuFeatures::arm_sha512, nullptr},
 #endif
 #if HWYSHA_HAVE_SHA512_X86
-    {"x86-SHA512", &Sha512BlocksX86, &CpuFeatures::x86_sha512},
+    {"x86-SHA512", &Sha512BlocksX86, &CpuFeatures::x86_sha512, nullptr},
 #endif
-    {"Highway", &Sha512BlocksHighway, nullptr},
-    {"scalar", &Sha512BlocksScalar, nullptr},
+    {"Highway", &Sha512BlocksHighway, nullptr, &Sha512HighwayWorthwhile},
+    {"scalar", &Sha512BlocksScalar, nullptr, nullptr},
 };
 
 const Implementation<KeccakPermuteFn> kKeccakImpls[] = {
 #if HWYSHA_HAVE_KECCAK_ARM
-    {"ARMv8-SHA3", &KeccakPermuteArmv8, &CpuFeatures::arm_sha3},
+    {"ARMv8-SHA3", &KeccakPermuteArmv8, &CpuFeatures::arm_sha3,
+     &ArmSha3Worthwhile},
 #endif
-    {"unrolled", &KeccakPermuteUnrolled, nullptr},
-    {"scalar", &KeccakPermuteScalar, nullptr},
+    {"unrolled", &KeccakPermuteUnrolled, nullptr, nullptr},
+    {"scalar", &KeccakPermuteScalar, nullptr, nullptr},
 };
 
 // Function-local statics: initialized on first use, thread-safe (C++11).
