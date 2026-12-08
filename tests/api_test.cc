@@ -18,9 +18,9 @@ namespace {
 // plus all possible partial-block tails.
 constexpr size_t kMessageSize = 3 * 168 + 77;
 
-#define HWYSHA_FIXED_HASHERS                                               \
-  hwysha::Sha224, hwysha::Sha256, hwysha::Sha384, hwysha::Sha512,          \
-      hwysha::Sha512_224, hwysha::Sha512_256, hwysha::Sha3_224,            \
+#define HWYSHA_FIXED_HASHERS                                      \
+  hwysha::Sha224, hwysha::Sha256, hwysha::Sha384, hwysha::Sha512, \
+      hwysha::Sha512_224, hwysha::Sha512_256, hwysha::Sha3_224,   \
       hwysha::Sha3_256, hwysha::Sha3_384, hwysha::Sha3_512
 
 TEST_CASE_TEMPLATE("Splitting the input at any position gives the same digest",

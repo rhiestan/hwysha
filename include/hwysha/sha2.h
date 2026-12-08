@@ -57,11 +57,11 @@ class HWYSHA_API Sha256Engine {
   void Wipe() noexcept;
 
  private:
-  uint32_t state_[8];          // chaining value H(i)
-  uint8_t buffer_[kBlockSize]; // pending input that does not fill a block
-  size_t buffered_;            // number of valid bytes in buffer_
-  uint64_t total_bytes_;       // message length so far (bytes)
-  Sha256BlocksFn blocks_fn_;   // compression kernel selected at Init()
+  uint32_t state_[8];           // chaining value H(i)
+  uint8_t buffer_[kBlockSize];  // pending input that does not fill a block
+  size_t buffered_;             // number of valid bytes in buffer_
+  uint64_t total_bytes_;        // message length so far (bytes)
+  Sha256BlocksFn blocks_fn_;    // compression kernel selected at Init()
 };
 
 /// Streaming state machine for SHA-384, SHA-512, SHA-512/224 and

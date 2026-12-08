@@ -32,7 +32,7 @@ test vectors (short, long and Monte Carlo tests) on every CI platform.
 | 0 | Repository, CMake, CI on all platforms | done |
 | 1 | Portable scalar reference implementations | done |
 | 2 | NIST CAVP test suite (doctest) | done |
-| 3 | Accelerated kernels: SHA-256 (SHA-NI / ARMv8) **done**; SHA-512 (ARMv8.2 / SHA512 / AVX2), Keccak (Highway) | in progress |
+| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8) and SHA-512 (ARMv8.2, Highway) **done**; x86 SHA512 extension, Keccak | in progress |
 | 4 | Benchmarks against OpenSSL | planned |
 | 5 | Complete documentation, GitHub Pages | in progress |
 
@@ -41,15 +41,20 @@ test vectors (short, long and Monte Carlo tests) on every CI platform.
 
 ## Performance
 
-SHA-256, in-memory, AMD Ryzen 9 5950X (Zen 3), clang 22, MB/s:
+In-memory throughput in MB/s on an AMD Ryzen 9 5950X (Zen 3), built with
+clang 22; OpenSSL 3.2.1 via `openssl speed -evp`:
 
-| Message size | hwysha (SHA-NI) | OpenSSL 3.2.1 | hwysha (scalar) |
-|--------------|-----------------|---------------|-----------------|
-| 64 B   | 597   | 337   | 123 |
-| 1 KiB  | 1,834 | 1,515 | 266 |
-| 16 KiB | 2,127 | 2,076 | 284 |
+| Algorithm | Message size | hwysha | OpenSSL | hwysha scalar |
+|-----------|--------------|--------|---------|---------------|
+| SHA-256 (SHA-NI)  | 64 B   | 597   | 337   | 123 |
+|                   | 1 KiB  | 1,834 | 1,515 | 266 |
+|                   | 16 KiB | 2,127 | 2,076 | 284 |
+| SHA-512 (Highway) | 64 B   | 303   | 202   | 188 |
+|                   | 1 KiB  | 743   | 675   | 379 |
+|                   | 16 KiB | 875   | 894   | 443 |
 
-SHA-512 and SHA-3 still use the scalar kernels; accelerated versions follow.
+With MSVC the SHA-512 Highway kernel reaches 742 MB/s at 16 KiB. SHA-3 still
+uses the scalar kernel; an accelerated version follows.
 
 ## Quick start
 

@@ -62,8 +62,8 @@ class HWYSHA_API KeccakSponge {
   void Pad() noexcept;
 
   uint64_t state_[25];
-  size_t rate_;        // bytes
-  size_t position_;    // byte offset within the current rate block
+  size_t rate_;      // bytes
+  size_t position_;  // byte offset within the current rate block
   uint8_t domain_;
   bool squeezing_;
   KeccakPermuteFn permute_fn_;

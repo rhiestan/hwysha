@@ -29,7 +29,7 @@ struct Implementation {
   const char* name;
   Fn fn;
   // Member of CpuFeatures that must be true, or nullptr if always usable.
-  bool CpuFeatures::*required;
+  bool CpuFeatures::* required;
 
   bool Supported() const {
     return required == nullptr || GetCpuFeatures().*required;
@@ -101,6 +101,7 @@ const Implementation<Sha512BlocksFn> kSha512Impls[] = {
 #if HWYSHA_HAVE_SHA512_ARM
     {"ARMv8-SHA512", &Sha512BlocksArmv8, &CpuFeatures::arm_sha512},
 #endif
+    {"Highway", &Sha512BlocksHighway, nullptr},
     {"scalar", &Sha512BlocksScalar, nullptr},
 };
 

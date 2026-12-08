@@ -81,13 +81,16 @@ CpuFeatures Detect() {
 CpuFeatures Detect() {
   CpuFeatures f;
   // PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE covers AES, SHA-1 and SHA-256.
-  f.arm_sha2 = IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE) != 0;
+  f.arm_sha2 =
+      IsProcessorFeaturePresent(PF_ARM_V8_CRYPTO_INSTRUCTIONS_AVAILABLE) != 0;
   // SHA-512 and SHA-3 constants exist only in recent Windows SDKs.
 #if defined(PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE)
-  f.arm_sha512 = IsProcessorFeaturePresent(PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE) != 0;
+  f.arm_sha512 =
+      IsProcessorFeaturePresent(PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE) != 0;
 #endif
 #if defined(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE)
-  f.arm_sha3 = IsProcessorFeaturePresent(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE) != 0;
+  f.arm_sha3 =
+      IsProcessorFeaturePresent(PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE) != 0;
 #endif
   return f;
 }

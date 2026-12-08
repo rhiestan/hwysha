@@ -73,8 +73,8 @@ void Sha256BlocksScalar(uint32_t state[8], const uint8_t* blocks,
     uint32_t w[64];
     for (int t = 0; t < 16; ++t) w[t] = LoadBE32(blocks + 4 * t);
     for (int t = 16; t < 64; ++t) {
-      w[t] = SmallSigma1(w[t - 2]) + w[t - 7] + SmallSigma0(w[t - 15]) +
-             w[t - 16];
+      w[t] =
+          SmallSigma1(w[t - 2]) + w[t - 7] + SmallSigma0(w[t - 15]) + w[t - 16];
     }
 
     // Step 2: initialize the working variables with the chaining value.
@@ -83,8 +83,7 @@ void Sha256BlocksScalar(uint32_t state[8], const uint8_t* blocks,
 
     // Step 3: 64 rounds.
     for (int t = 0; t < 64; ++t) {
-      const uint32_t t1 =
-          h + BigSigma1(e) + Ch(e, f, g) + kSha256K[t] + w[t];
+      const uint32_t t1 = h + BigSigma1(e) + Ch(e, f, g) + kSha256K[t] + w[t];
       const uint32_t t2 = BigSigma0(a) + Maj(a, b, c);
       h = g;
       g = f;

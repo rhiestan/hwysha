@@ -5,11 +5,10 @@
 // path was actually tested on each runner, then hands over to doctest.
 
 #define DOCTEST_CONFIG_IMPLEMENT
-#include "doctest.h"
-
 #include <cstdio>
 #include <string>
 
+#include "doctest.h"
 #include "hwysha/hwysha.h"
 
 int main(int argc, char** argv) {

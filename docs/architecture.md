@@ -139,13 +139,33 @@ hwysha therefore combines two techniques:
 | Kernel | x86-64 | ARM64 | State |
 |--------|--------|-------|-------|
 | SHA-256 | `SHA-NI` (`src/sha256_x86.cc`) | `ARMv8-SHA2` (`src/sha256_arm.cc`) | done |
-| SHA-512 | SHA512 extension; AVX2 message schedule with scalar rounds otherwise | ARMv8.2 SHA512 | planned |
+| SHA-512 | `Highway` (`src/sha512_hwy.cc`); SHA512 extension planned | `ARMv8-SHA512` (`src/sha512_arm.cc`); `Highway` otherwise | done (x86 SHA512 extension planned) |
 | Keccak  | Highway (AVX2 / AVX-512) | Highway NEON + SHA3 instructions | planned |
 
-For SHA-512 without dedicated instructions, the 80 rounds form a strict
-dependency chain, so SIMD cannot speed up the rounds themselves; the gain
-comes from vectorizing the message schedule and using `rorx` (BMI2) for the
-rotations.
+### SHA-512 with Highway
+
+Without dedicated instructions, the 80 SHA-512 rounds form one long
+dependency chain (each round needs the previous round's `a` and `e`), so SIMD
+cannot speed up the rounds themselves. `src/sha512_hwy.cc` therefore splits
+the work:
+
+- The **message schedule** runs on 128-bit Highway vectors, two words at a
+  time (`RotateRight`, `ShiftRight`, `Xor3`, `CombineShiftRightBytes`). The
+  eight vectors stay in registers because every index is a template
+  parameter.
+- The **rounds** are scalar, using the reformulations
+  `Ch = ((f ^ g) & e) ^ g` and `Maj = ((a ^ b) & (b ^ c)) ^ b` with `b ^ c`
+  carried from the previous round, and rotating variable *names* instead of
+  moving values.
+- Schedule and rounds are **interleaved**: every 8 rounds, the W + K values
+  for 16 rounds later are computed. This keeps vector and scalar work close
+  together so the CPU runs them in parallel. (A separate schedule pass was
+  measured to be about 20% slower.)
+
+The file is compiled once per Highway target, so the scalar rounds also
+benefit from the target's instruction set, e.g. BMI2 `rorx` on AVX2 (MSVC
+needs the `_rorx_u64` intrinsic for this). The same source serves x86,
+ARM64 without FEAT_SHA512 (e.g. Graviton 2), and other architectures.
 
 Platform notes:
 
@@ -167,6 +187,8 @@ Platform notes:
 | `src/sha256.cc`, `src/sha512.cc`, `src/sha3.cc` | engines and scalar kernels |
 | `src/sha256_x86.cc` | SHA-256 with SHA-NI |
 | `src/sha256_arm.cc` | SHA-256 with the ARMv8 Cryptographic Extension |
+| `src/sha512_arm.cc` | SHA-512 with the ARMv8.2 SHA512 instructions |
+| `src/sha512_hwy.cc` | SHA-512 with Highway (vector schedule, scalar rounds) |
 | `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |
 | `tools/hwysum.cc` | command line tool |
 | `tests/` | doctest suite, NIST vectors in `tests/vectors/` |

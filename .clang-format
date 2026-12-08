@@ -1,2 +1,4 @@
-# Same style as Google Highway.
+# Same style as Google Highway, except that comments are not reflowed:
+# several doc comments contain Markdown tables.
 BasedOnStyle: Google
+ReflowComments: false

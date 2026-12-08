@@ -78,10 +78,12 @@ template <class Hasher>
 void CheckAll(const std::string& name, hwysha::Kernel kernel) {
   const std::string base = "sha2/" + name;
   SUBCASE("ShortMsg") {
-    ForEachKernel(kernel, [&] { CheckMessageFile<Hasher>(base + "ShortMsg.rsp"); });
+    ForEachKernel(kernel,
+                  [&] { CheckMessageFile<Hasher>(base + "ShortMsg.rsp"); });
   }
   SUBCASE("LongMsg") {
-    ForEachKernel(kernel, [&] { CheckMessageFile<Hasher>(base + "LongMsg.rsp"); });
+    ForEachKernel(kernel,
+                  [&] { CheckMessageFile<Hasher>(base + "LongMsg.rsp"); });
   }
   SUBCASE("Monte") {
     ForEachKernel(kernel, [&] { CheckMonteFile<Hasher>(base + "Monte.rsp"); });
@@ -89,10 +91,18 @@ void CheckAll(const std::string& name, hwysha::Kernel kernel) {
 }
 
 using hwysha::Kernel;
-TEST_CASE("NIST CAVP SHA-224") { CheckAll<hwysha::Sha224>("SHA224", Kernel::kSha256); }
-TEST_CASE("NIST CAVP SHA-256") { CheckAll<hwysha::Sha256>("SHA256", Kernel::kSha256); }
-TEST_CASE("NIST CAVP SHA-384") { CheckAll<hwysha::Sha384>("SHA384", Kernel::kSha512); }
-TEST_CASE("NIST CAVP SHA-512") { CheckAll<hwysha::Sha512>("SHA512", Kernel::kSha512); }
+TEST_CASE("NIST CAVP SHA-224") {
+  CheckAll<hwysha::Sha224>("SHA224", Kernel::kSha256);
+}
+TEST_CASE("NIST CAVP SHA-256") {
+  CheckAll<hwysha::Sha256>("SHA256", Kernel::kSha256);
+}
+TEST_CASE("NIST CAVP SHA-384") {
+  CheckAll<hwysha::Sha384>("SHA384", Kernel::kSha512);
+}
+TEST_CASE("NIST CAVP SHA-512") {
+  CheckAll<hwysha::Sha512>("SHA512", Kernel::kSha512);
+}
 TEST_CASE("NIST CAVP SHA-512/224") {
   CheckAll<hwysha::Sha512_224>("SHA512_224", Kernel::kSha512);
 }

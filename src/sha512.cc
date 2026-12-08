@@ -118,8 +118,8 @@ void Sha512BlocksScalar(uint64_t state[8], const uint8_t* blocks,
     uint64_t w[80];
     for (int t = 0; t < 16; ++t) w[t] = LoadBE64(blocks + 8 * t);
     for (int t = 16; t < 80; ++t) {
-      w[t] = SmallSigma1(w[t - 2]) + w[t - 7] + SmallSigma0(w[t - 15]) +
-             w[t - 16];
+      w[t] =
+          SmallSigma1(w[t - 2]) + w[t - 7] + SmallSigma0(w[t - 15]) + w[t - 16];
     }
 
     // Step 2: initialize the working variables.
@@ -128,8 +128,7 @@ void Sha512BlocksScalar(uint64_t state[8], const uint8_t* blocks,
 
     // Step 3: 80 rounds.
     for (int t = 0; t < 80; ++t) {
-      const uint64_t t1 =
-          h + BigSigma1(e) + Ch(e, f, g) + kSha512K[t] + w[t];
+      const uint64_t t1 = h + BigSigma1(e) + Ch(e, f, g) + kSha512K[t] + w[t];
       const uint64_t t2 = BigSigma0(a) + Maj(a, b, c);
       h = g;
       g = f;

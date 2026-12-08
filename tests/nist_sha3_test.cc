@@ -63,10 +63,12 @@ void CheckSha3All(const std::string& name) {
   const std::string base = "sha3/" + name;
   const hwysha::Kernel k = hwysha::Kernel::kKeccak;
   SUBCASE("ShortMsg") {
-    ForEachKernel(k, [&] { CheckSha3MessageFile<Hasher>(base + "ShortMsg.rsp"); });
+    ForEachKernel(k,
+                  [&] { CheckSha3MessageFile<Hasher>(base + "ShortMsg.rsp"); });
   }
   SUBCASE("LongMsg") {
-    ForEachKernel(k, [&] { CheckSha3MessageFile<Hasher>(base + "LongMsg.rsp"); });
+    ForEachKernel(k,
+                  [&] { CheckSha3MessageFile<Hasher>(base + "LongMsg.rsp"); });
   }
   SUBCASE("Monte") {
     ForEachKernel(k, [&] { CheckSha3MonteFile<Hasher>(base + "Monte.rsp"); });
@@ -150,13 +152,15 @@ void CheckShakeAll(const std::string& name) {
   const std::string base = "sha3/" + name;
   const hwysha::Kernel k = hwysha::Kernel::kKeccak;
   SUBCASE("ShortMsg") {
-    ForEachKernel(k, [&] { CheckShakeMessageFile<Xof>(base + "ShortMsg.rsp"); });
+    ForEachKernel(k,
+                  [&] { CheckShakeMessageFile<Xof>(base + "ShortMsg.rsp"); });
   }
   SUBCASE("LongMsg") {
     ForEachKernel(k, [&] { CheckShakeMessageFile<Xof>(base + "LongMsg.rsp"); });
   }
   SUBCASE("VariableOut") {
-    ForEachKernel(k, [&] { CheckShakeMessageFile<Xof>(base + "VariableOut.rsp"); });
+    ForEachKernel(
+        k, [&] { CheckShakeMessageFile<Xof>(base + "VariableOut.rsp"); });
   }
   SUBCASE("Monte") {
     ForEachKernel(k, [&] { CheckShakeMonteFile<Xof>(base + "Monte.rsp"); });

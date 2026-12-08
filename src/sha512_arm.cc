@@ -69,8 +69,7 @@ HWYSHA_TARGET_ARM_SHA512 HWYSHA_INLINE void DoubleRound(Sha512Armv8State& st) {
 
   if constexpr (I < 32) {
     // W[2i+16..17] = s1(W[2i+14..15]) + W[2i+9..10] + s0(W[2i+1..2]) + W[2i..1]
-    const uint64x2_t w9_10 =
-        vextq_u64(st.w[(I + 4) % 8], st.w[(I + 5) % 8], 1);
+    const uint64x2_t w9_10 = vextq_u64(st.w[(I + 4) % 8], st.w[(I + 5) % 8], 1);
     w = vsha512su0q_u64(w, st.w[(I + 1) % 8]);
     s[gh] = vsha512hq_u64(s[gh], fg, de);
     w = vsha512su1q_u64(w, st.w[(I + 7) % 8], w9_10);

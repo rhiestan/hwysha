@@ -75,7 +75,8 @@ const std::string& RspRecord::Field(const std::string& name) const {
 }
 
 std::vector<RspRecord> ReadRspFile(const std::string& relative_path) {
-  const std::string path = std::string(HWYSHA_VECTORS_DIR) + "/" + relative_path;
+  const std::string path =
+      std::string(HWYSHA_VECTORS_DIR) + "/" + relative_path;
   std::ifstream in(path);
   if (!in) throw std::runtime_error("cannot open " + path);
 

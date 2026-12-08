@@ -119,9 +119,9 @@ HWYSHA_TARGET_X86_SHA void Sha256BlocksShaNi(uint32_t state[8],
   const __m128i feba = _mm_shuffle_epi32(s.abef, 0x1B);
   const __m128i dchg = _mm_shuffle_epi32(s.cdgh, 0xB1);
   _mm_storeu_si128(reinterpret_cast<__m128i*>(state),
-                   _mm_blend_epi16(feba, dchg, 0xF0));      // D C B A
+                   _mm_blend_epi16(feba, dchg, 0xF0));  // D C B A
   _mm_storeu_si128(reinterpret_cast<__m128i*>(state + 4),
-                   _mm_alignr_epi8(dchg, feba, 8));         // H G F E
+                   _mm_alignr_epi8(dchg, feba, 8));  // H G F E
 }
 
 }  // namespace detail

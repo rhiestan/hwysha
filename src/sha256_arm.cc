@@ -54,8 +54,8 @@ HWYSHA_TARGET_ARM_SHA2 HWYSHA_INLINE void FourRounds(Sha256Armv8State& s) {
 
   if constexpr (G <= 11) {
     // Group G+4 from groups G .. G+3; it takes the slot of group G.
-    w = vsha256su1q_u32(vsha256su0q_u32(w, s.w[(G + 1) % 4]),
-                        s.w[(G + 2) % 4], s.w[(G + 3) % 4]);
+    w = vsha256su1q_u32(vsha256su0q_u32(w, s.w[(G + 1) % 4]), s.w[(G + 2) % 4],
+                        s.w[(G + 3) % 4]);
   }
 }
 

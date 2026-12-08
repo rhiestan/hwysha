@@ -79,12 +79,14 @@ inline uint64_t RotL64(uint64_t x, int n) {
 #if HWY_COMPILER_MSVC
 #define HWYSHA_TARGET(gcc_clang_target)
 #else
-#define HWYSHA_TARGET(gcc_clang_target) __attribute__((target(gcc_clang_target)))
+#define HWYSHA_TARGET(gcc_clang_target) \
+  __attribute__((target(gcc_clang_target)))
 #endif
 
 // GCC <= 12 and Clang <= 12 only know the "+crypto" umbrella extension
 // (the same distinction Highway makes for AES in hwy/ops/set_macros-inl.h).
-#if (HWY_COMPILER_GCC_ACTUAL && HWY_COMPILER_GCC_ACTUAL < 1300) ||     (HWY_COMPILER_CLANG && HWY_COMPILER_CLANG < 1300)
+#if (HWY_COMPILER_GCC_ACTUAL && HWY_COMPILER_GCC_ACTUAL < 1300) || \
+    (HWY_COMPILER_CLANG && HWY_COMPILER_CLANG < 1300)
 #define HWYSHA_TARGET_ARM_SHA2 HWYSHA_TARGET("+crypto")
 #else
 #define HWYSHA_TARGET_ARM_SHA2 HWYSHA_TARGET("+sha2")
@@ -149,6 +151,12 @@ void Sha256BlocksArmv8(uint32_t state[8], const uint8_t* blocks,
 #else
 #define HWYSHA_HAVE_SHA256_ARM 0
 #endif
+
+// Portable SIMD kernel built with Highway (vector message schedule, scalar
+// rounds), dispatched internally to the best Highway target. Always usable.
+// sha512_hwy.cc
+void Sha512BlocksHighway(uint64_t state[8], const uint8_t* blocks,
+                         size_t num_blocks);
 
 #if HWY_ARCH_ARM_A64
 #define HWYSHA_HAVE_SHA512_ARM 1
