@@ -1,0 +1,153 @@
+# Copyright 2026 The hwysha Authors
+# SPDX-License-Identifier: Apache-2.0
+#
+# Builds and tests hwysha on every supported OS / architecture / compiler,
+# packages the installed result per platform and, for tags v*, attaches the
+# packages to a GitHub release. See docs/ci.md.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64-gcc,        os: ubuntu-24.04,     cxx: g++ }
+          - { name: linux-x64-clang,      os: ubuntu-24.04,     cxx: clang++ }
+          - { name: linux-arm64-gcc,      os: ubuntu-24.04-arm, cxx: g++ }
+          - { name: linux-arm64-clang,    os: ubuntu-24.04-arm, cxx: clang++ }
+          - { name: windows-x64-msvc,     os: windows-2025 }
+          - { name: windows-x64-clang-cl, os: windows-2025,     cxx: clang-cl, generator: Ninja, devcmd: x64 }
+          - { name: windows-arm64-msvc,   os: windows-11-arm }
+          - { name: macos-arm64,          os: macos-15 }
+          - { name: macos-x64,            os: macos-15-intel }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # clang-cl with Ninja needs the MSVC environment (headers, libs, linker).
+      - name: Set up MSVC developer environment
+        if: matrix.devcmd
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.devcmd }}
+
+      - name: Install Clang (Linux)
+        if: runner.os == 'Linux' && matrix.cxx == 'clang++'
+        run: command -v clang++ || (sudo apt-get update && sudo apt-get install -y clang)
+
+      # Native Windows tools need C:/... paths, not Git Bash's /c/... paths.
+      - name: Set paths
+        run: |
+          root="$(cygpath -m "$PWD" 2>/dev/null || pwd)"
+          echo "INSTALL_DIR=$root/install" >> "$GITHUB_ENV"
+
+      - name: Configure
+        run: |
+          args=(-S . -B build
+                -DCMAKE_BUILD_TYPE=Release
+                -DHWYSHA_WARNINGS_AS_ERRORS=ON
+                -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR")
+          if [ -n "${{ matrix.generator }}" ]; then args+=(-G "${{ matrix.generator }}"); fi
+          if [ -n "${{ matrix.cxx }}" ]; then args+=(-DCMAKE_CXX_COMPILER="${{ matrix.cxx }}"); fi
+          cmake "${args[@]}"
+
+      - name: Build
+        run: cmake --build build --config Release --parallel
+
+      - name: Show active kernels
+        run: |
+          exe=$(find build -type f \( -name hwysum -o -name hwysum.exe \) | head -1)
+          "$exe" --info
+
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
+
+      - name: Install
+        run: cmake --install build --config Release
+
+      - name: Test installed package
+        run: |
+          gen=()
+          if [ -n "${{ matrix.generator }}" ]; then gen=(-G "${{ matrix.generator }}"); fi
+          cxx=()
+          if [ -n "${{ matrix.cxx }}" ]; then cxx=(-DCMAKE_CXX_COMPILER="${{ matrix.cxx }}"); fi
+          cmake -S tests/package -B build-package "${gen[@]}" "${cxx[@]}" \
+                -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$INSTALL_DIR"
+          cmake --build build-package --config Release
+          ctest --test-dir build-package -C Release --output-on-failure
+
+      - name: Package
+        run: |
+          version="${GITHUB_REF_NAME//\//-}"
+          if [ "${GITHUB_REF_TYPE}" != "tag" ]; then version="${GITHUB_SHA::8}"; fi
+          pkg="hwysha-${version}-${{ matrix.name }}"
+          mv install "$pkg"
+          cmake -E tar cf "$pkg.zip" --format=zip "$pkg"
+          echo "PKG=$pkg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.PKG }}
+          path: ${{ env.PKG }}.zip
+          if-no-files-found: error
+
+  sanitize:
+    name: linux-x64-clang-sanitizers
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_COMPILER=clang++
+          -DHWYSHA_SANITIZE=ON -DHWYSHA_WARNINGS_AS_ERRORS=ON
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  release:
+    name: Publish release
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
+    needs: [build, sanitize]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l dist
+          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "hwysha $GITHUB_REF_NAME" \
+            --generate-notes

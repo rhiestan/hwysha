@@ -1,0 +1,8 @@
+@PACKAGE_INIT@
+
+include(CMakeFindDependencyMacro)
+# hwysha links Highway privately, but a static hwysha still needs it at link time.
+find_dependency(hwy 1.4 CONFIG)
+
+include("${CMAKE_CURRENT_LIST_DIR}/hwysha-targets.cmake")
+check_required_components(hwysha)

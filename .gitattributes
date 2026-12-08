@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# NIST test vectors: keep byte-exact (CRLF as published), never diff them.
+tests/vectors/** -text -diff linguist-vendored
+
+# Third-party code is excluded from GitHub language statistics.
+third_party/** linguist-vendored

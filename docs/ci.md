@@ -1,0 +1,68 @@
+# Continuous integration and releases
+
+All automation lives in `.github/workflows/ci.yml`.
+
+## Triggers
+
+| Event | What runs |
+|-------|-----------|
+| Pull request | `build` matrix + `sanitize` |
+| Push to `main` | `build` matrix + `sanitize`; packages uploaded as workflow artifacts |
+| Push of a tag `v*` | as above, then `release` publishes the packages |
+| Manual (`workflow_dispatch`) | as for a push |
+
+## Build matrix
+
+| Job | Runner | Compiler | Architecture |
+|-----|--------|----------|--------------|
+| linux-x64-gcc | ubuntu-24.04 | GCC | x86-64 |
+| linux-x64-clang | ubuntu-24.04 | Clang | x86-64 |
+| linux-arm64-gcc | ubuntu-24.04-arm | GCC | ARM64 |
+| linux-arm64-clang | ubuntu-24.04-arm | Clang | ARM64 |
+| windows-x64-msvc | windows-2025 | MSVC | x86-64 |
+| windows-x64-clang-cl | windows-2025 | clang-cl | x86-64 |
+| windows-arm64-msvc | windows-11-arm | MSVC | ARM64 |
+| macos-arm64 | macos-15 | AppleClang | ARM64 |
+| macos-x64 | macos-15-intel | AppleClang | x86-64 |
+| sanitize | ubuntu-24.04 | Clang, ASan + UBSan | x86-64 |
+
+Each matrix job:
+
+1. checks out the repository including the Highway submodule;
+2. configures a Release build with warnings as errors;
+3. builds, prints `hwysum --info` (active kernels and Highway targets);
+4. runs the full test suite (NIST vectors + API tests);
+5. installs, then builds and runs `tests/package` against the installation,
+   proving that `find_package(hwysha)` works;
+6. zips the installation as `hwysha-<version>-<job>.zip` and uploads it.
+
+## Package contents
+
+```
+bin/hwysum[.exe]                 command line tool
+include/hwysha/*.h               public headers
+include/hwy/...                  Highway headers (needed by the CMake package)
+lib/(lib)hwysha.(a|lib)          static library
+lib/(lib)hwy.(a|lib)             Highway static library
+lib/cmake/hwysha, lib/cmake/hwy  CMake package configuration
+share/doc/hwysha                 LICENSE, README.md
+```
+
+## Making a release
+
+1. Update the version in `include/hwysha/version.h` (CMake reads it from there).
+2. Commit, then tag and push:
+
+   ```sh
+   git tag -a v0.1.0 -m "hwysha 0.1.0"
+   git push origin v0.1.0
+   ```
+
+3. CI builds all platforms; if every job passes, the `release` job creates
+   the GitHub release with generated notes and all nine zip files attached.
+
+## Planned additions
+
+- Intel SDE job to run AVX-512 / SHA-NI kernels regardless of runner CPU.
+- Benchmark job publishing hwysha-vs-OpenSSL results as an artifact.
+- Documentation site on GitHub Pages.
