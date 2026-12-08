@@ -58,10 +58,22 @@ jobs:
         run: command -v clang++ || (sudo apt-get update && sudo apt-get install -y clang)
 
       # Native Windows tools need C:/... paths, not Git Bash's /c/... paths.
-      - name: Set paths
+      # For clang-cl, use the copy bundled with Visual Studio ($llvmX64 from
+      # msvc-dev-cmd): a standalone LLVM on the runner may be too old for the
+      # MSVC STL headers of the installed Visual Studio.
+      - name: Set paths and compilers
         run: |
           root="$(cygpath -m "$PWD" 2>/dev/null || pwd)"
           echo "INSTALL_DIR=$root/install" >> "$GITHUB_ENV"
+          cc="${{ matrix.cc }}"
+          cxx="${{ matrix.cxx }}"
+          if [ "$cxx" = "clang-cl" ] && [ -n "${llvmX64:-}" ]; then
+            cc="$(cygpath -m "$llvmX64")/clang-cl.exe"
+            cxx="$cc"
+          fi
+          echo "CC_BIN=$cc" >> "$GITHUB_ENV"
+          echo "CXX_BIN=$cxx" >> "$GITHUB_ENV"
+          if [ -n "$cxx" ]; then "$cxx" --version; fi
 
       - name: Configure
         run: |
@@ -72,9 +84,13 @@ jobs:
           if [ -n "${{ matrix.generator }}" ]; then args+=(-G "${{ matrix.generator }}"); fi
           # Set C and C++ together: Highway also enables C, and CMake rejects
           # mixing clang-cl with GNU-style clang.
-          if [ -n "${{ matrix.cc }}" ]; then args+=(-DCMAKE_C_COMPILER="${{ matrix.cc }}"); fi
-          if [ -n "${{ matrix.cxx }}" ]; then args+=(-DCMAKE_CXX_COMPILER="${{ matrix.cxx }}"); fi
+          if [ -n "$CC_BIN" ]; then args+=(-DCMAKE_C_COMPILER="$CC_BIN"); fi
+          if [ -n "$CXX_BIN" ]; then args+=(-DCMAKE_CXX_COMPILER="$CXX_BIN"); fi
           cmake "${args[@]}"
+
+      - name: Show CMake configure log
+        if: failure()
+        run: tail -n 300 build/CMakeFiles/CMakeConfigureLog.yaml || true
 
       - name: Build
         run: cmake --build build --config Release --parallel
@@ -95,7 +111,7 @@ jobs:
           gen=()
           if [ -n "${{ matrix.generator }}" ]; then gen=(-G "${{ matrix.generator }}"); fi
           cxx=()
-          if [ -n "${{ matrix.cxx }}" ]; then cxx=(-DCMAKE_CXX_COMPILER="${{ matrix.cxx }}"); fi
+          if [ -n "$CXX_BIN" ]; then cxx=(-DCMAKE_CXX_COMPILER="$CXX_BIN"); fi
           cmake -S tests/package -B build-package "${gen[@]}" "${cxx[@]}" \
                 -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$INSTALL_DIR"
           cmake --build build-package --config Release
