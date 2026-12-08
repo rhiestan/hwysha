@@ -60,36 +60,33 @@ HWY_INLINE V SmallSigma1(V x) {
 // SVE and RVV vector types are "sizeless": they cannot be array elements or
 // class members. On those targets the pairs live in memory instead and are
 // loaded when used; this is the only difference.
+//
+// Access goes through Get<J>/Set<J> rather than a class so that no
+// constructor is involved: Highway compiles only functions, not implicit
+// special members, for the current target, and GCC/Clang refuse to inline
+// vector code into a function compiled for a lesser target.
 #if HWY_TARGET_IS_SVE || HWY_TARGET == HWY_RVV
-class Schedule {
- public:
-  template <int J>
-  HWY_INLINE V Get() const {
-    return hn::Load(D(), words_ + 2 * J);
-  }
-  template <int J>
-  HWY_INLINE void Set(V v) {
-    hn::Store(v, D(), words_ + 2 * J);
-  }
-
- private:
-  HWY_ALIGN uint64_t words_[16];
+struct Schedule {
+  HWY_ALIGN uint64_t words[16];
 };
+template <int J>
+HWY_INLINE V Get(const Schedule& w) {
+  return hn::Load(D(), w.words + 2 * J);
+}
+template <int J>
+HWY_INLINE void Set(Schedule& w, V v) {
+  hn::Store(v, D(), w.words + 2 * J);
+}
 #else
-class Schedule {
- public:
-  template <int J>
-  HWY_INLINE V Get() const {
-    return pairs_[J];
-  }
-  template <int J>
-  HWY_INLINE void Set(V v) {
-    pairs_[J] = v;
-  }
-
- private:
-  V pairs_[8];
-};
+using Schedule = V[8];
+template <int J>
+HWY_INLINE V Get(const Schedule& w) {
+  return w[J];
+}
+template <int J>
+HWY_INLINE void Set(Schedule& w, V v) {
+  w[J] = v;
+}
 #endif
 
 // Pair n of the schedule for n >= 8 (6.4.2 step 1):
@@ -100,28 +97,28 @@ class Schedule {
 template <int J>
 HWY_INLINE void SchedulePair(Schedule& w) {
   const D d;
-  const V w2 = w.Get<(J + 7) % 8>();  // pair n-1
-  const V w7 = hn::CombineShiftRightBytes<8>(d, w.Get<(J + 5) % 8>(),
-                                             w.Get<(J + 4) % 8>());
+  const V w2 = Get<(J + 7) % 8>(w);  // pair n-1
+  const V w7 = hn::CombineShiftRightBytes<8>(d, Get<(J + 5) % 8>(w),
+                                             Get<(J + 4) % 8>(w));
   const V w15 =
-      hn::CombineShiftRightBytes<8>(d, w.Get<(J + 1) % 8>(), w.Get<J>());
-  w.Set<J>(hn::Add(hn::Add(SmallSigma1(w2), w7),
-                   hn::Add(SmallSigma0(w15), w.Get<J>())));
+      hn::CombineShiftRightBytes<8>(d, Get<(J + 1) % 8>(w), Get<J>(w));
+  Set<J>(w, hn::Add(hn::Add(SmallSigma1(w2), w7),
+                    hn::Add(SmallSigma0(w15), Get<J>(w))));
 }
 
 // Stores W + K of pair n (in slot J) for the scalar rounds.
 template <int J>
 HWY_INLINE void StoreWK(const Schedule& w, size_t n, uint64_t* wk) {
   const D d;
-  hn::Store(hn::Add(w.Get<J>(), hn::Load(d, kSha512K + 2 * n)), d, wk + 2 * n);
+  hn::Store(hn::Add(Get<J>(w), hn::Load(d, kSha512K + 2 * n)), d, wk + 2 * n);
 }
 
 // Loads message words 2J, 2J+1 (big-endian in memory) into slot J.
 template <int J>
 HWY_INLINE void LoadMessage(Schedule& w, const uint8_t* block) {
   const hn::Repartition<uint8_t, D> d8;
-  w.Set<J>(
-      hn::ReverseLaneBytes(hn::BitCast(D(), hn::LoadU(d8, block + 16 * J))));
+  Set<J>(w,
+         hn::ReverseLaneBytes(hn::BitCast(D(), hn::LoadU(d8, block + 16 * J))));
 }
 
 // Pairs n .. n+3 (n % 8 == J) of the schedule, as W + K.
