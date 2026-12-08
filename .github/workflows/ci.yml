@@ -29,12 +29,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: linux-x64-gcc,        os: ubuntu-24.04,     cxx: g++ }
-          - { name: linux-x64-clang,      os: ubuntu-24.04,     cxx: clang++ }
-          - { name: linux-arm64-gcc,      os: ubuntu-24.04-arm, cxx: g++ }
-          - { name: linux-arm64-clang,    os: ubuntu-24.04-arm, cxx: clang++ }
+          - { name: linux-x64-gcc,        os: ubuntu-24.04,     cc: gcc,      cxx: g++ }
+          - { name: linux-x64-clang,      os: ubuntu-24.04,     cc: clang,    cxx: clang++ }
+          - { name: linux-arm64-gcc,      os: ubuntu-24.04-arm, cc: gcc,      cxx: g++ }
+          - { name: linux-arm64-clang,    os: ubuntu-24.04-arm, cc: clang,    cxx: clang++ }
           - { name: windows-x64-msvc,     os: windows-2025 }
-          - { name: windows-x64-clang-cl, os: windows-2025,     cxx: clang-cl, generator: Ninja, devcmd: x64 }
+          - { name: windows-x64-clang-cl, os: windows-2025,     cc: clang-cl, cxx: clang-cl, generator: Ninja, devcmd: x64 }
           - { name: windows-arm64-msvc,   os: windows-11-arm }
           - { name: macos-arm64,          os: macos-15 }
           - { name: macos-x64,            os: macos-15-intel }
@@ -70,6 +70,9 @@ jobs:
                 -DHWYSHA_WARNINGS_AS_ERRORS=ON
                 -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR")
           if [ -n "${{ matrix.generator }}" ]; then args+=(-G "${{ matrix.generator }}"); fi
+          # Set C and C++ together: Highway also enables C, and CMake rejects
+          # mixing clang-cl with GNU-style clang.
+          if [ -n "${{ matrix.cc }}" ]; then args+=(-DCMAKE_C_COMPILER="${{ matrix.cc }}"); fi
           if [ -n "${{ matrix.cxx }}" ]; then args+=(-DCMAKE_CXX_COMPILER="${{ matrix.cxx }}"); fi
           cmake "${args[@]}"
 
@@ -123,7 +126,7 @@ jobs:
       - name: Configure
         run: >
           cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
-          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
           -DHWYSHA_SANITIZE=ON -DHWYSHA_WARNINGS_AS_ERRORS=ON
       - name: Build
         run: cmake --build build --parallel

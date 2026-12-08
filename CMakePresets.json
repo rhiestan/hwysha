@@ -44,7 +44,7 @@
       "name": "clang-cl",
       "displayName": "clang-cl (Ninja; run from a VS developer prompt)",
       "inherits": "release",
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "clang-cl" },
+      "cacheVariables": { "CMAKE_C_COMPILER": "clang-cl", "CMAKE_CXX_COMPILER": "clang-cl" },
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" }
     }
   ],

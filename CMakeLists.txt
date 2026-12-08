@@ -68,6 +68,13 @@ else()
   if(NOT TARGET hwy::hwy)
     add_library(hwy::hwy ALIAS hwy)
   endif()
+  # Treat Highway's headers as system headers (as they are for an installed,
+  # imported hwy::hwy). Highway deliberately uses GNU extensions such as
+  # __int128 and `, ##__VA_ARGS__`; our strict -Wpedantic -Werror must only
+  # apply to hwysha's own code.
+  get_target_property(_hwy_includes hwy INTERFACE_INCLUDE_DIRECTORIES)
+  set_property(TARGET hwy APPEND PROPERTY
+    INTERFACE_SYSTEM_INCLUDE_DIRECTORIES ${_hwy_includes})
 endif()
 
 # ----------------------------------------------------------------- warnings
