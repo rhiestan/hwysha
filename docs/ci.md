@@ -42,9 +42,16 @@ Each matrix job:
    `hwysum --bench` (throughput of every kernel on the runner's CPU; hosted
    runners are shared, so treat the numbers as indicative);
 4. runs the full test suite (NIST vectors + API tests);
-5. installs, then builds and runs `tests/package` against the installation,
+5. runs `hwysha_bench` against the runner's OpenSSL (see
+   [benchmarks.md](benchmarks.md)), appends the table to the job summary and
+   uploads it as artifact `bench-<job>`;
+6. installs, then builds and runs `tests/package` against the installation,
    proving that `find_package(hwysha)` works;
-6. zips the installation as `hwysha-<version>-<job>.zip` and uploads it.
+7. zips the installation as `hwysha-<version>-<job>.zip` and uploads it.
+
+The `bench-report` job combines the benchmark tables of all platforms into
+`benchmarks.md`, shown in its job summary, uploaded as artifact
+`benchmarks` and attached to releases.
 
 ## Package contents
 
@@ -69,9 +76,9 @@ share/doc/hwysha                 LICENSE, README.md
    ```
 
 3. CI builds all platforms; if every job passes, the `release` job creates
-   the GitHub release with generated notes and all nine zip files attached.
+   the GitHub release with generated notes, all nine zip files and
+   `benchmarks.md` attached.
 
 ## Planned additions
 
-- Benchmark job publishing hwysha-vs-OpenSSL results as an artifact.
 - Documentation site on GitHub Pages.

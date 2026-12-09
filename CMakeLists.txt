@@ -26,7 +26,8 @@ endif()
 # ----------------------------------------------------------------- options
 option(HWYSHA_BUILD_TESTS "Build the test suite" ${_hwysha_top_level})
 option(HWYSHA_BUILD_TOOLS "Build the hwysum command line tool" ${_hwysha_top_level})
-option(HWYSHA_INSTALL "Generate install rules" ${_hwysha_top_level})
+option(HWYSHA_BUILD_BENCHMARKS "Build hwysha_bench (compares with OpenSSL)" ${_hwysha_top_level})
+option(HWYSHA_INSTALL"Generate install rules" ${_hwysha_top_level})
 option(HWYSHA_SYSTEM_HWY "Use an installed Highway (find_package) instead of the submodule" OFF)
 option(HWYSHA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(HWYSHA_SANITIZE "Build with AddressSanitizer and UBSan (GCC/Clang only)" OFF)
@@ -120,7 +121,7 @@ add_library(hwysha::hwysha ALIAS hwysha)
 # SLP vectorizer turns parts of it into vector instructions with many moves
 # between general-purpose and vector registers, which measured 2.5x slower
 # on AMD Zen 4. Keep it scalar on every target.
-if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   set_source_files_properties(src/keccak_hwy.cc PROPERTIES
     COMPILE_OPTIONS "/clang:-fno-slp-vectorize")
 elseif(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
@@ -159,6 +160,19 @@ if(HWYSHA_BUILD_TOOLS)
     target_compile_definitions(hwysum PRIVATE _CRT_SECURE_NO_WARNINGS)
   endif()
   hwysha_set_warnings(hwysum)
+endif()
+
+# ----------------------------------------------------------------- benchmark
+# hwysha_bench compares against OpenSSL, which it loads at run time: building
+# it needs no OpenSSL installation (see bench/hwysha_bench.cc).
+if(HWYSHA_BUILD_BENCHMARKS)
+  add_executable(hwysha_bench bench/hwysha_bench.cc)
+  target_link_libraries(hwysha_bench PRIVATE hwysha::hwysha ${CMAKE_DL_LIBS})
+  if(WIN32)
+    target_link_libraries(hwysha_bench PRIVATE advapi32)  # RegGetValueA
+    target_compile_definitions(hwysha_bench PRIVATE _CRT_SECURE_NO_WARNINGS)
+  endif()
+  hwysha_set_warnings(hwysha_bench)
 endif()
 
 # ----------------------------------------------------------------- tests

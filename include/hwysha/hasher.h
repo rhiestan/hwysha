@@ -90,7 +90,11 @@ class FixedHasher {
   static Digest Hash(const void* data, size_t size) noexcept {
     FixedHasher hasher;
     hasher.Update(data, size);
-    return hasher.Final();
+    // Not Final(): its Reset() is wasted work, the destructor wipes the
+    // state anyway. Matters for short messages.
+    Digest digest;
+    hasher.engine_.Final(digest.data(), kDigestBytes);
+    return digest;
   }
 
   /// One-shot convenience for string data.

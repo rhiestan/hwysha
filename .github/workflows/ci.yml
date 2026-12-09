@@ -104,6 +104,21 @@ jobs:
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure
 
+      # hwysha next to the runner's OpenSSL (a system or Git copy of
+      # libcrypto, loaded at run time). The table goes to the job summary and
+      # into the combined report of the bench-report job.
+      - name: Benchmark against OpenSSL
+        run: |
+          exe=$(find build -type f \( -name hwysha_bench -o -name hwysha_bench.exe \) | head -1)
+          "$exe" --title "${{ matrix.name }}" | tee "bench-${{ matrix.name }}.md"
+          cat "bench-${{ matrix.name }}.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.name }}
+          path: bench-${{ matrix.name }}.md
+          if-no-files-found: error
+
       - name: Install
         run: cmake --install build --config Release
 
@@ -177,10 +192,38 @@ jobs:
       - name: Test under SDE
         run: '"$SDE_PATH/sde64" -arl -- build/bin/hwysha_tests'
 
+  # Combines the per-platform benchmark tables into benchmarks.md.
+  bench-report:
+    name: Benchmark report
+    needs: [build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bench-*
+          path: bench
+          merge-multiple: true
+      - name: Combine
+        run: |
+          {
+            echo "# hwysha vs OpenSSL"
+            echo
+            echo "Throughput in MB/s of one-shot hashing, both libraries measured in"
+            echo "the same process on GitHub-hosted runners (commit ${GITHUB_SHA::8})."
+            echo "Hosted runners are shared machines: expect a few percent of noise."
+            echo "Ratios above 1 mean hwysha is faster."
+            for f in bench/bench-*.md; do echo; cat "$f"; done
+          } > benchmarks.md
+          cat benchmarks.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: benchmarks
+          path: benchmarks.md
+
   release:
     name: Publish release
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [build, sanitize, sde]
+    needs: [build, sanitize, sde, bench-report]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -194,7 +237,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ls -l dist
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+          gh release create "$GITHUB_REF_NAME" dist/*.zip dist/benchmarks.md \
             --repo "$GITHUB_REPOSITORY" \
             --title "hwysha $GITHUB_REF_NAME" \
             --generate-notes

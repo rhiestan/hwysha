@@ -108,7 +108,11 @@ void KeccakSponge::Absorb(const uint8_t* data, size_t size) noexcept {
     size -= rate_;
   }
 
-  // Start the next block with the remaining bytes.
+  // Start the next block with the remaining bytes (position_ is 0 here
+  // unless size is 0): whole lanes first, then single bytes.
+  for (; size >= 8; size -= 8, data += 8, position_ += 8) {
+    state_[position_ / 8] ^= LoadLE64(data);
+  }
   for (; size != 0; --size) XorStateByte(state_, position_++, *data++);
 }
 
@@ -128,12 +132,22 @@ void KeccakSponge::Pad() noexcept {
 // state, applying the permutation whenever more output is needed.
 void KeccakSponge::Squeeze(uint8_t* out, size_t size) noexcept {
   if (!squeezing_) Pad();
-  for (; size != 0; --size) {
+  while (size != 0) {
     if (position_ == rate_) {
       permute_fn_(state_);
       position_ = 0;
     }
-    *out++ = GetStateByte(state_, position_++);
+    // Whole lanes where possible (the rate is a multiple of 8 bytes, so a
+    // lane never straddles a permutation), else one byte.
+    if (position_ % 8 == 0 && size >= 8) {
+      StoreLE64(state_[position_ / 8], out);
+      out += 8;
+      size -= 8;
+      position_ += 8;
+    } else {
+      *out++ = GetStateByte(state_, position_++);
+      --size;
+    }
   }
 }
 

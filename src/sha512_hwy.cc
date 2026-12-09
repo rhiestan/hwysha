@@ -166,13 +166,17 @@ HWY_INLINE void Round(uint64_t a, uint64_t b, uint64_t& d, uint64_t e,
                       uint64_t& bc) {
   const uint64_t s1 = Rot<14>(e) ^ Rot<18>(e) ^ Rot<41>(e);
   const uint64_t ch = ((f ^ g) & e) ^ g;
-  const uint64_t t1 = h + s1 + ch + wk;
+  // t1 = h + s1 + ch + wk. s1 is the last input to be ready, so it is added
+  // last: then only one addition separates s1 from the next round's e, the
+  // critical path of SHA-2.
+  const uint64_t hkc = h + wk + ch;
+  const uint64_t t1 = hkc + s1;
   const uint64_t s0 = Rot<28>(a) ^ Rot<34>(a) ^ Rot<39>(a);
   const uint64_t ab = a ^ b;
   const uint64_t maj = (ab & bc) ^ b;
-  bc = ab;            // is b ^ c in the next round
-  d += t1;            // becomes e of the next round
-  h = t1 + s0 + maj;  // becomes a of the next round
+  bc = ab;              // is b ^ c in the next round
+  d = (d + hkc) + s1;   // becomes e of the next round
+  h = t1 + (s0 + maj);  // becomes a of the next round
 }
 
 // Eight rounds with W + K from wk[0..7]. After eight rounds every name is

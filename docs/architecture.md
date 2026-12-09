@@ -192,7 +192,8 @@ the work:
 - The **rounds** are scalar, using the reformulations
   `Ch = ((f ^ g) & e) ^ g` and `Maj = ((a ^ b) & (b ^ c)) ^ b` with `b ^ c`
   carried from the previous round, and rotating variable *names* instead of
-  moving values.
+  moving values. `Sigma1(e)` is added last, so that only one addition
+  separates it from the next round's `e`, the critical path.
 - Schedule and rounds are **interleaved**: every 8 rounds, the W + K values
   for 16 rounds later are computed. This keeps vector and scalar work close
   together so the CPU runs them in parallel. (A separate schedule pass was
@@ -202,6 +203,13 @@ The file is compiled once per Highway target, so the scalar rounds also
 benefit from the target's instruction set, e.g. BMI2 `rorx` on AVX2 (MSVC
 needs the `_rorx_u64` intrinsic for this). The same source serves x86,
 ARM64 without FEAT_SHA512 (e.g. Graviton 2), and other architectures.
+
+The kernel reaches about 0.85-0.90 of OpenSSL's AVX2 assembly on Zen 3
+([benchmarks.md](benchmarks.md)). Tried and not kept: OpenSSL's two-block
+scheme, which schedules two blocks in one 256-bit vector so that every
+second block runs its rounds without schedule work. It gained 2% here, too
+little for the extra code: the scalar rounds, not the schedule, set the
+speed.
 
 Platform notes:
 
@@ -230,6 +238,7 @@ Platform notes:
 | `src/keccak_arm.cc` | Keccak-f[1600] with the ARMv8.2 SHA3 instructions |
 | `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |
 | `tools/hwysum.cc` | command line tool |
+| `bench/hwysha_bench.cc` | benchmark against OpenSSL ([benchmarks.md](benchmarks.md)) |
 | `tests/` | doctest suite, NIST vectors in `tests/vectors/` |
 | `third_party/highway` | Google Highway 1.4.0 (git submodule) |
 | `third_party/doctest` | doctest 2.4.12 single header |

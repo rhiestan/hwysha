@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 
 #include "hwy/detect_compiler_arch.h"
 #include "hwysha/info.h"
@@ -46,11 +47,27 @@ inline void StoreBE64(uint64_t v, uint8_t* p) {
   StoreBE32(static_cast<uint32_t>(v), p + 4);
 }
 
+// Little-endian 64-bit access, used for the Keccak lanes. On little-endian
+// hosts (all supported CPUs) it is a plain unaligned load or store; MSVC does
+// not merge the portable byte-by-byte version into one instruction.
+#if defined(_MSC_VER) || \
+    (defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__)
+inline uint64_t LoadLE64(const uint8_t* p) {
+  uint64_t v;
+  std::memcpy(&v, p, sizeof(v));
+  return v;
+}
+inline void StoreLE64(uint64_t v, uint8_t* p) { std::memcpy(p, &v, sizeof(v)); }
+#else
 inline uint64_t LoadLE64(const uint8_t* p) {
   uint64_t v = 0;
   for (int i = 7; i >= 0; --i) v = (v << 8) | p[i];
   return v;
 }
+inline void StoreLE64(uint64_t v, uint8_t* p) {
+  for (int i = 0; i < 8; ++i) p[i] = static_cast<uint8_t>(v >> (8 * i));
+}
+#endif
 
 // ---------------------------------------------------------------------------
 // Rotations by 0 <= n < word size. The `& (bits - 1)` keeps n == 0 free of
@@ -112,7 +129,9 @@ inline uint64_t RotL64(uint64_t x, int n) {
 
 /// Overwrites `size` bytes with zeros in a way the optimizer may not remove
 /// (a plain memset before an object dies is a "dead store" and is often
-/// elided). Writing through a volatile pointer is portable across compilers.
+/// elided). Calls memset through a volatile function pointer, as OpenSSL's
+/// OPENSSL_cleanse does: the compiler cannot know which function it calls,
+/// yet the zeroing runs at memset speed.
 void SecureZero(void* ptr, size_t size) noexcept;
 
 // ---------------------------------------------------------------------------

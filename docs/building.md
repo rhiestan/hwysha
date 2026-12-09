@@ -52,6 +52,7 @@ cmake --install build --config Release --prefix /some/prefix
 |--------|---------|---------|
 | `HWYSHA_BUILD_TESTS` | ON if top-level | Build `hwysha_tests` |
 | `HWYSHA_BUILD_TOOLS` | ON if top-level | Build `hwysum` |
+| `HWYSHA_BUILD_BENCHMARKS` | ON if top-level | Build `hwysha_bench` (compares with OpenSSL, which it loads at run time; see [benchmarks.md](benchmarks.md)) |
 | `HWYSHA_INSTALL` | ON if top-level | Generate install rules (also installs Highway) |
 | `HWYSHA_SYSTEM_HWY` | OFF | Use an installed Highway (`find_package(hwy)`) instead of the submodule |
 | `HWYSHA_WARNINGS_AS_ERRORS` | OFF | `-Werror` / `/WX` for hwysha's own targets |

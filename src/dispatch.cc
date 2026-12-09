@@ -160,8 +160,10 @@ KeccakPermuteFn ActiveKeccakKernel() noexcept {
 }
 
 void SecureZero(void* ptr, size_t size) noexcept {
-  volatile uint8_t* p = static_cast<volatile uint8_t*>(ptr);
-  for (size_t i = 0; i < size; ++i) p[i] = 0;
+  // A byte-by-byte volatile loop is also safe, but it cost about 50 ns per
+  // one-shot hash, a quarter of the time for a 64-byte SHA-3 message.
+  static void* (*const volatile memset_fn)(void*, int, size_t) = std::memset;
+  memset_fn(ptr, 0, size);
 }
 
 }  // namespace detail
