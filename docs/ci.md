@@ -2,7 +2,8 @@
 
 Builds, tests, benchmarks and releases run in `.github/workflows/ci.yml`;
 the documentation site in `.github/workflows/docs.yml`
-([below](#documentation-site)).
+([below](#documentation-site)); the fuzzer in `.github/workflows/fuzz.yml`
+([testing.md](testing.md#fuzzing)).
 
 ## Triggers
 

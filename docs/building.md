@@ -57,6 +57,7 @@ cmake --install build --config Release --prefix /some/prefix
 | `HWYSHA_SYSTEM_HWY` | OFF | Use an installed Highway (`find_package(hwy)`) instead of the submodule |
 | `HWYSHA_WARNINGS_AS_ERRORS` | OFF | `-Werror` / `/WX` for hwysha's own targets |
 | `HWYSHA_SANITIZE` | OFF | ASan + UBSan (GCC/Clang) |
+| `HWYSHA_BUILD_FUZZERS` | OFF | Build the libFuzzer target `hwysha_fuzz` (Clang only; see [testing.md](testing.md#fuzzing)) |
 | `BUILD_SHARED_LIBS` | OFF | Build shared libraries (hwysha and Highway) |
 
 "Top-level" means hwysha is the main project, not added with

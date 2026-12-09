@@ -31,6 +31,7 @@ option(HWYSHA_INSTALL "Generate install rules" ${_hwysha_top_level})
 option(HWYSHA_SYSTEM_HWY "Use an installed Highway (find_package) instead of the submodule" OFF)
 option(HWYSHA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(HWYSHA_SANITIZE "Build with AddressSanitizer and UBSan (GCC/Clang only)" OFF)
+option(HWYSHA_BUILD_FUZZERS "Build the libFuzzer fuzz target (Clang only)" OFF)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
@@ -97,6 +98,10 @@ function(hwysha_set_warnings target)
     target_compile_options(${target} PRIVATE
       -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer)
     target_link_options(${target} PRIVATE -fsanitize=address,undefined)
+  endif()
+  if(HWYSHA_BUILD_FUZZERS)
+    # Coverage instrumentation that guides libFuzzer, for our code only.
+    target_compile_options(${target} PRIVATE -fsanitize=fuzzer-no-link)
   endif()
 endfunction()
 
@@ -174,6 +179,27 @@ if(HWYSHA_BUILD_BENCHMARKS)
     target_compile_definitions(hwysha_bench PRIVATE _CRT_SECURE_NO_WARNINGS)
   endif()
   hwysha_set_warnings(hwysha_bench)
+endif()
+
+# ----------------------------------------------------------------- fuzzer
+# Differential fuzzer (fuzz/hash_fuzzer.cc); see docs/testing.md. Compares
+# with OpenSSL as well if its development files are installed.
+if(HWYSHA_BUILD_FUZZERS)
+  if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    message(FATAL_ERROR "HWYSHA_BUILD_FUZZERS requires Clang (libFuzzer)")
+  endif()
+  add_executable(hwysha_fuzz fuzz/hash_fuzzer.cc)
+  target_link_libraries(hwysha_fuzz PRIVATE hwysha::hwysha hwy::hwy)
+  target_link_options(hwysha_fuzz PRIVATE -fsanitize=fuzzer)
+  find_package(OpenSSL 1.1.1 COMPONENTS Crypto)
+  if(OpenSSL_FOUND)
+    target_link_libraries(hwysha_fuzz PRIVATE OpenSSL::Crypto)
+    target_compile_definitions(hwysha_fuzz PRIVATE HWYSHA_FUZZ_WITH_OPENSSL=1)
+    message(STATUS "hwysha_fuzz: comparing with OpenSSL ${OPENSSL_VERSION}")
+  else()
+    message(STATUS "hwysha_fuzz: OpenSSL not found, comparing kernels only")
+  endif()
+  hwysha_set_warnings(hwysha_fuzz)
 endif()
 
 # ----------------------------------------------------------------- tests

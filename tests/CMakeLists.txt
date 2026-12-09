@@ -9,7 +9,8 @@ add_executable(hwysha_tests
   nist_sha2_test.cc
   nist_sha3_test.cc
 )
-target_link_libraries(hwysha_tests PRIVATE hwysha::hwysha)
+# hwy::hwy for hwy::SetSupportedTargetsForTest (tests/kernel_util.h).
+target_link_libraries(hwysha_tests PRIVATE hwysha::hwysha hwy::hwy)
 # SYSTEM: do not apply our strict warning flags to doctest itself.
 target_include_directories(hwysha_tests SYSTEM PRIVATE
   ${PROJECT_SOURCE_DIR}/third_party/doctest)

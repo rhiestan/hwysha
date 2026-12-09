@@ -1,0 +1,94 @@
+# Runs the differential fuzzer (fuzz/hash_fuzzer.cc) with ASan and UBSan,
+# comparing every kernel and Highway target with the scalar reference and
+# with OpenSSL. Short runs on every push and pull request; a longer run
+# every week. The corpus (inputs that reached new code) is kept in the
+# Actions cache between runs. See docs/testing.md.
+
+name: Fuzz
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 0"  # Sundays 03:17 UTC
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Fuzzing time per architecture in seconds
+        default: "600"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuzz-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: fuzz-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64  # also fuzzes the ARMv8 SHA2/SHA512/SHA3 kernels
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    env:
+      # 60 s for pushes and pull requests, one hour for the weekly run.
+      SECONDS_TO_FUZZ: ${{ github.event.inputs.seconds || (github.event_name == 'schedule' && '3600') || '60' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install OpenSSL headers
+        run: sudo apt-get update -q && sudo apt-get install -y -q libssl-dev
+
+      - name: Configure
+        run: cmake --preset fuzz -DHWYSHA_BUILD_TESTS=OFF -DHWYSHA_BUILD_BENCHMARKS=OFF
+
+      - name: Build
+        run: cmake --build --preset fuzz --target hwysha_fuzz
+
+      - name: Restore corpus
+        uses: actions/cache/restore@v4
+        with:
+          path: corpus
+          key: fuzz-corpus-${{ matrix.arch }}-${{ github.run_id }}
+          restore-keys: fuzz-corpus-${{ matrix.arch }}-
+
+      - name: Fuzz for ${{ env.SECONDS_TO_FUZZ }} s
+        run: |
+          mkdir -p corpus crashes
+          build/fuzz/bin/hwysha_fuzz corpus \
+            -max_total_time="$SECONDS_TO_FUZZ" -max_len=16384 -timeout=30 \
+            -artifact_prefix=crashes/ -print_final_stats=1
+
+      # Keep only the inputs that matter for coverage, so the cache stays
+      # small. Only on main: pull requests must not change the shared corpus.
+      - name: Minimize corpus
+        if: github.event_name != 'pull_request'
+        run: |
+          mkdir corpus.min
+          build/fuzz/bin/hwysha_fuzz -merge=1 corpus.min corpus
+          rm -rf corpus && mv corpus.min corpus
+          ls corpus | wc -l
+
+      - name: Save corpus
+        if: github.event_name != 'pull_request'
+        uses: actions/cache/save@v4
+        with:
+          path: corpus
+          key: fuzz-corpus-${{ matrix.arch }}-${{ github.run_id }}
+
+      - name: Upload crashing input
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-crash-${{ matrix.arch }}
+          path: crashes/

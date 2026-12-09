@@ -44,6 +44,23 @@ TEST_CASE("Kernel registry") {
   }
 }
 
+// Restricting Highway to one target must reach the library's dispatch.
+// This fails if the tests and the library use separate copies of Highway,
+// in which case the per-target tests would silently test only one target.
+TEST_CASE("Highway targets can be selected one at a time") {
+  const std::vector<int64_t>& targets = AllHighwayTargets();
+  REQUIRE(!targets.empty());
+  std::string all;
+  for (const int64_t target : targets) {
+    const std::string name = hwy::TargetName(target);
+    all += all.empty() ? name : " " + name;
+    HighwayTargetGuard guard(target);
+    CHECK(hwysha::HighwayTargets() == name);
+  }
+  CHECK(hwysha::HighwayTargets() == all);
+  MESSAGE("Highway targets tested: " << all);
+}
+
 // Hashes messages of every length from 0 to `max_len` (crossing several
 // block boundaries) at 16 different alignments, with the given kernel, and
 // returns all digests concatenated.

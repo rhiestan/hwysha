@@ -10,6 +10,7 @@ The test suite uses [doctest](https://github.com/doctest/doctest)
 | `tests/api_test.cc` | streaming, reuse, copies, incremental squeeze, runtime info |
 | `tests/kernel_test.cc` | kernel registry; every kernel against the scalar reference |
 | `tests/package/` | an installed package can be found and used with CMake |
+| `fuzz/hash_fuzzer.cc` | differential fuzzer: against the scalar kernel and OpenSSL |
 
 ## NIST CAVP test vectors
 
@@ -84,6 +85,16 @@ implementation in turn with `hwysha::SelectKernel()` and restores the
 automatic choice afterwards. On a CPU with SHA-NI, SHA-256 is therefore
 validated with the SHA-NI, the Highway and the scalar kernel.
 
+Kernels built with Highway (`Highway`, `unrolled`) are compiled once per
+Highway target and pick one at run time, normally the best the CPU has.
+`ForEachKernel()` therefore runs them once **per Highway target** the CPU
+supports, restricting Highway with `hwy::SetSupportedTargetsForTest()`. On
+an AVX2 machine this covers AVX2, SSE4, SSSE3 and SSE2; on an AVX-512
+machine also the AVX3 variants; on ARM64 NEON and SVE. The test case
+"Highway targets can be selected one at a time" checks that the restriction
+reaches the library (it would not if the tests and the library used
+separate copies of Highway) and prints the targets covered.
+
 `tests/kernel_test.cc` adds differential tests: each kernel must produce
 the same digests as the scalar reference for every message length from 0 to
 about ten blocks, with input pointers at 16 different alignments, and for a
@@ -96,3 +107,42 @@ Kernels for instructions that no hosted runner has, currently the x86
 SHA512 extension, are tested by running the whole suite under the Intel
 Software Development Emulator (SDE) in CI; see [ci.md](ci.md). Locally,
 with SDE installed: `sde64 -arl -- build/bin/hwysha_tests`.
+
+## Fuzzing
+
+`fuzz/hash_fuzzer.cc` is a [libFuzzer](https://llvm.org/docs/LibFuzzer.html)
+target. Hash functions have no parser to crash, so it is a *differential*
+fuzzer: each input chooses
+
+- the algorithm (all twelve), the kernel and the Highway target;
+- how the message is split into `Update()` calls (up to 16 chunks, sizes
+  around and far beyond block boundaries), and after which chunk the
+  hasher is copied and the copy continued;
+- for SHAKE, the sizes of up to 8 `Squeeze()` calls;
+- the misalignment of the message, and the message itself.
+
+The result must equal the one-shot hash with the scalar kernel, a reused
+hasher after `Final()`, and OpenSSL's result (if OpenSSL's development
+files were found at configure time). A difference aborts with the
+algorithm, kernel, Highway target and both outputs. The fuzzer is built
+with AddressSanitizer and UBSan, and the message is copied into an
+allocation of exactly its size, so reads past its end are found too.
+
+Requires Clang on Linux or macOS (on Windows, ASan conflicts with the
+uninstrumented Highway library; without ASan it works):
+
+```sh
+cmake --preset fuzz            # Clang, ASan + UBSan, HWYSHA_BUILD_FUZZERS=ON
+cmake --build --preset fuzz --target hwysha_fuzz
+mkdir -p corpus
+build/fuzz/bin/hwysha_fuzz corpus -max_total_time=300 -max_len=16384
+build/fuzz/bin/hwysha_fuzz crash-<hash>     # replay a failing input
+```
+
+In CI (`.github/workflows/fuzz.yml`) it runs on x86-64 and ARM64: for
+60 seconds on every push and pull request, for an hour every week. The
+corpus is kept in the Actions cache between runs; a failing input is
+uploaded as artifact `fuzz-crash-<arch>`. To check that the fuzzer finds
+real bugs, a bug was planted in one Highway target of the SHA-256 kernel
+(wrong result for calls with three blocks, SSE2 only); it was reported
+within seconds.

@@ -33,6 +33,19 @@
       "cacheVariables": { "HWYSHA_SANITIZE": "ON" }
     },
     {
+      "name": "fuzz",
+      "displayName": "libFuzzer with ASan + UBSan (Clang)",
+      "inherits": "base",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_C_COMPILER": "clang",
+        "CMAKE_CXX_COMPILER": "clang++",
+        "HWYSHA_SANITIZE": "ON",
+        "HWYSHA_BUILD_FUZZERS": "ON"
+      }
+    },
+    {
       "name": "msvc",
       "displayName": "MSVC (Visual Studio 2022, x64)",
       "inherits": "base",
@@ -52,6 +65,7 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "sanitize", "configurePreset": "sanitize" },
+    { "name": "fuzz", "configurePreset": "fuzz" },
     { "name": "msvc", "configurePreset": "msvc", "configuration": "Release" },
     { "name": "clang-cl", "configurePreset": "clang-cl" }
   ],
