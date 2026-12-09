@@ -1,0 +1,75 @@
+# Builds the documentation site with Doxygen and publishes it on GitHub
+# Pages. Pull requests only build it, so that documentation warnings (which
+# fail the build) show up before merging. See docs/ci.md.
+
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push supersedes a queued one.
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOXYGEN_VERSION: 1.18.0
+  AWESOME_CSS_VERSION: v2.5.0
+
+jobs:
+  build:
+    name: Build site
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # A pinned Doxygen release rather than the distribution package, so
+      # the output does not change with the runner image.
+      - name: Install Doxygen
+        run: |
+          curl -fsSL -o doxygen.tar.gz \
+            "https://github.com/doxygen/doxygen/releases/download/Release_${DOXYGEN_VERSION//./_}/doxygen-${DOXYGEN_VERSION}.linux.bin.tar.gz"
+          tar -xzf doxygen.tar.gz
+          echo "$PWD/doxygen-${DOXYGEN_VERSION}/bin" >> "$GITHUB_PATH"
+
+      - name: Fetch theme (doxygen-awesome-css)
+        uses: actions/checkout@v4
+        with:
+          repository: jothepro/doxygen-awesome-css
+          ref: ${{ env.AWESOME_CSS_VERSION }}
+          path: build/doxygen-awesome
+
+      - name: Run Doxygen
+        run: |
+          doxygen --version
+          export HWYSHA_VERSION=$(awk '/#define HWYSHA_VERSION_(MAJOR|MINOR|PATCH) /{v=v (v?".":"") $3} END{print v}' include/hwysha/version.h)
+          echo "hwysha $HWYSHA_VERSION"
+          # docs/Doxyfile plus the theme; warnings fail the step.
+          { cat docs/Doxyfile
+            echo "HTML_EXTRA_STYLESHEET = build/doxygen-awesome/doxygen-awesome.css build/doxygen-awesome/doxygen-awesome-sidebar-only.css"
+          } | doxygen -
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/docs/html
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

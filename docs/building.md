@@ -85,6 +85,20 @@ target_link_libraries(my_target PRIVATE hwysha::hwysha)
 `tests/package/` is a minimal consumer project that CI builds against
 every installed package.
 
+## Building the documentation
+
+The documentation site (published at <https://rhiestan.github.io/hwysha/>)
+is generated with [Doxygen](https://www.doxygen.nl) 1.9.8 or later. From the
+repository root:
+
+```sh
+doxygen docs/Doxyfile          # writes build/docs/html/index.html
+```
+
+CI adds the doxygen-awesome-css theme; without it the site uses Doxygen's
+default look. Warnings are errors, so a public symbol without
+documentation stops the build.
+
 ## Running the tests
 
 ```sh

@@ -125,9 +125,13 @@ class Shake {
   static constexpr size_t kBlockSize =
       detail::KeccakSponge::kStateBytes - 2 * (kSecurityBits / 8);
 
+  /// Creates an XOF ready for a new message.
   Shake() noexcept { Reset(); }
+  /// Overwrites the internal state with zeros.
   ~Shake() { sponge_.Wipe(); }
+  /// Copies the complete state, including the output position.
   Shake(const Shake&) = default;
+  /// Copies the complete state, including the output position.
   Shake& operator=(const Shake&) = default;
 
   /// Discards all input and output and starts a new message.
@@ -139,6 +143,7 @@ class Shake {
     sponge_.Absorb(static_cast<const uint8_t*>(data), size);
     return *this;
   }
+  /// Absorbs the bytes of a string (without any terminator).
   Shake& Update(std::string_view bytes) noexcept {
     return Update(bytes.data(), bytes.size());
   }

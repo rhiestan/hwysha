@@ -3,7 +3,7 @@
 **Portable, fast SHA-2 and SHA-3 for C++17, built on [Google Highway](https://github.com/google/highway).**
 
 [![CI](https://github.com/rhiestan/hwysha/actions/workflows/ci.yml/badge.svg)](https://github.com/rhiestan/hwysha/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/rhiestan/hwysha/blob/main/LICENSE)
 
 hwysha implements the secure hash functions of FIPS 180-4 (SHA-2) and
 FIPS 202 (SHA-3, SHAKE). Goals:
@@ -126,6 +126,10 @@ Prebuilt binaries for all platforms are attached to each
 
 ## Documentation
 
+The documentation, including an API reference generated from the headers,
+is published at **<https://rhiestan.github.io/hwysha/>**. The same pages in
+this repository:
+
 - [Architecture](docs/architecture.md): layers, kernel dispatch, role of Highway
 - [API reference](docs/api.md)
 - [Building](docs/building.md)
@@ -136,7 +140,7 @@ Prebuilt binaries for all platforms are attached to each
 
 ## License
 
-Apache License 2.0, see [LICENSE](LICENSE). Third-party components:
+Apache License 2.0, see [LICENSE](https://github.com/rhiestan/hwysha/blob/main/LICENSE). Third-party components:
 [Google Highway](https://github.com/google/highway) (Apache-2.0, git submodule),
 [doctest](https://github.com/doctest/doctest) (MIT, tests only). The NIST
 test vectors are in the public domain.

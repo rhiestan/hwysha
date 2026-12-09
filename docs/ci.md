@@ -1,6 +1,8 @@
 # Continuous integration and releases
 
-All automation lives in `.github/workflows/ci.yml`.
+Builds, tests, benchmarks and releases run in `.github/workflows/ci.yml`;
+the documentation site in `.github/workflows/docs.yml`
+([below](#documentation-site)).
 
 ## Triggers
 
@@ -79,6 +81,20 @@ share/doc/hwysha                 LICENSE, README.md
    the GitHub release with generated notes, all nine zip files and
    `benchmarks.md` attached.
 
-## Planned additions
+## Documentation site
 
-- Documentation site on GitHub Pages.
+`docs.yml` builds this documentation with Doxygen and publishes it at
+<https://rhiestan.github.io/hwysha/>:
+
+1. installs a pinned Doxygen release and the pinned
+   [doxygen-awesome-css](https://github.com/jothepro/doxygen-awesome-css)
+   theme;
+2. runs `docs/Doxyfile` with the theme added. The site has `README.md` as
+   its front page, the pages in `docs/`, and the API reference generated
+   from the public headers. Any Doxygen warning, for example an
+   undocumented public symbol or a broken reference, fails the job;
+3. on pushes to `main` (and manual runs), deploys the result to GitHub
+   Pages. Pull requests only build the site.
+
+The repository's Pages source must be set to "GitHub Actions"
+(Settings, Pages).

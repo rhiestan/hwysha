@@ -1,0 +1,67 @@
+# Doxygen configuration for the hwysha documentation site.
+#
+# Run from the repository root:   doxygen docs/Doxyfile
+# Output:                         build/docs/html/index.html
+#
+# The site consists of README.md (front page), the pages in docs/ and the
+# API reference generated from the public headers. CI (.github/workflows/
+# docs.yml) adds the doxygen-awesome-css theme and publishes the result on
+# GitHub Pages. Only settings that differ from Doxygen's defaults are listed.
+
+PROJECT_NAME           = hwysha
+PROJECT_NUMBER         = $(HWYSHA_VERSION)
+PROJECT_BRIEF          = "Portable, fast SHA-2 and SHA-3 for C++17"
+OUTPUT_DIRECTORY       = build/docs
+
+# ---------------------------------------------------------------- input
+INPUT                  = README.md \
+                         docs/architecture.md \
+                         docs/api.md \
+                         docs/building.md \
+                         docs/testing.md \
+                         docs/security.md \
+                         docs/benchmarks.md \
+                         docs/ci.md \
+                         include/hwysha
+FILE_PATTERNS          = *.h *.md
+USE_MDFILE_AS_MAINPAGE = README.md
+STRIP_FROM_PATH        = .
+STRIP_FROM_INC_PATH    = include
+INPUT_ENCODING         = UTF-8
+
+# Headings get GitHub's anchor names, so links like
+# benchmarks.md#method work both on GitHub and on the site.
+MARKDOWN_ID_STYLE      = GITHUB
+TOC_INCLUDE_HEADINGS   = 3
+
+# ---------------------------------------------------------------- symbols
+# The public API only: hwysha::detail holds the engines and kernel
+# signatures, which are implementation details.
+EXCLUDE_SYMBOLS        = hwysha::detail detail
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = NO
+HIDE_UNDOC_MEMBERS     = NO
+SORT_MEMBER_DOCS       = NO
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = HWYSHA_API=
+
+# ---------------------------------------------------------------- warnings
+# Every public symbol must be documented; CI fails on any warning.
+QUIET                  = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = NO
+WARN_AS_ERROR          = FAIL_ON_WARNINGS
+
+# ---------------------------------------------------------------- output
+GENERATE_HTML          = YES
+GENERATE_LATEX         = NO
+GENERATE_TREEVIEW      = YES
+DISABLE_INDEX          = NO
+FULL_SIDEBAR           = NO
+HTML_COLORSTYLE        = LIGHT
+HTML_DYNAMIC_SECTIONS  = NO
+SOURCE_BROWSER         = NO
+SEARCHENGINE           = YES

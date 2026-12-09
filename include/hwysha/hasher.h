@@ -51,10 +51,14 @@ class FixedHasher {
   /// The result of hashing.
   using Digest = std::array<uint8_t, kDigestBytes>;
 
+  /// Creates a hasher ready for a new message.
   FixedHasher() noexcept { Reset(); }
+  /// Overwrites the internal state, including buffered input, with zeros.
   ~FixedHasher() { engine_.Wipe(); }
 
+  /// Copies the complete state, including input absorbed so far.
   FixedHasher(const FixedHasher&) = default;
+  /// Copies the complete state, including input absorbed so far.
   FixedHasher& operator=(const FixedHasher&) = default;
 
   /// Discards all absorbed input and starts a new message.

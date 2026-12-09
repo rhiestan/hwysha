@@ -8,12 +8,17 @@
 #ifndef HWYSHA_VERSION_H_
 #define HWYSHA_VERSION_H_
 
+/// Major version: incremented for incompatible API changes.
 #define HWYSHA_VERSION_MAJOR 0
+/// Minor version: incremented for compatible additions.
 #define HWYSHA_VERSION_MINOR 1
+/// Patch version: incremented for fixes.
 #define HWYSHA_VERSION_PATCH 0
 
+/// @cond INTERNAL
 #define HWYSHA_VERSION_STRINGIFY_(x) #x
 #define HWYSHA_VERSION_STRINGIFY(x) HWYSHA_VERSION_STRINGIFY_(x)
+/// @endcond
 
 /// Version as a string literal, e.g. "0.1.0".
 // clang-format off

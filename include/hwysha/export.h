@@ -13,6 +13,10 @@
 #ifndef HWYSHA_EXPORT_H_
 #define HWYSHA_EXPORT_H_
 
+/// @def HWYSHA_API
+/// Exports (while building) or imports (while using) a symbol of the shared
+/// library; empty for the static library.
+
 #if defined(HWYSHA_SHARED)
 #if defined(_WIN32) || defined(__CYGWIN__)
 #if defined(HWYSHA_BUILDING)
