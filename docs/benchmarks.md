@@ -83,7 +83,9 @@ The OpenSSL column is from the clang run; the MSVC ratios use the OpenSSL
 numbers of their own run, which differed by less than 1%.
 
 Results for every CI platform (x86-64 and ARM64; Linux, Windows and macOS)
-are in the `benchmarks` artifact of each CI run, in the job summaries, and
+are in the `benchmarks` artifact. The libcrypto found on the Windows ARM64
+runner is built without assembly, so its ratios of 1.3-5 say nothing about
+optimized OpenSSL. Results are also of each CI run, in the job summaries, and
 attached to every release as `benchmarks.md`.
 
 ## Where hwysha is slower, and why
@@ -93,6 +95,15 @@ attached to every release as `benchmarks.md`.
   message schedule; OpenSSL's hand-scheduled assembly is faster. Processing
   two blocks per schedule, as OpenSSL does with AVX2, gained only 2% and was
   not kept (see [architecture.md](architecture.md#sha-512-with-highway)).
+- **SHA-256 on x86 without SHA-NI** (Intel client CPUs before Ice Lake):
+  hwysha has only the scalar kernel there, about 0.4 of OpenSSL's
+  SIMD-scheduled assembly (Core i7-8700B in CI). A Highway kernel like the
+  SHA-512 one would close most of this gap.
+- **SHA-256 with the ARMv8 instructions on Neoverse N2**: about 0.77 at
+  16 KiB, while small messages are faster than OpenSSL. On Apple M1 it is
+  0.93.
+- **SHA-3 with the ARMv8.2 SHA3 instructions on Apple M1**: 0.78-0.86 for
+  large messages.
 - **MSVC** generates slower scalar code than clang for the SHA-512 rounds and
   for Keccak (about 20% and 10%). Building with clang-cl on Windows avoids
   this.
