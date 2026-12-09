@@ -9,8 +9,8 @@ the documentation site in `.github/workflows/docs.yml`
 
 | Event | What runs |
 |-------|-----------|
-| Pull request | `build` matrix + `sanitize` + `sde` |
-| Push to `main` | `build` matrix + `sanitize` + `sde`; packages uploaded as workflow artifacts |
+| Pull request | `build` matrix + `sanitize` + `tsan` + `sde` |
+| Push to `main` | `build` matrix + `sanitize` + `tsan` + `sde`; packages uploaded as workflow artifacts |
 | Push of a tag `v*` | as above, then `release` publishes the packages |
 | Manual (`workflow_dispatch`) | as for a push |
 
@@ -28,6 +28,7 @@ the documentation site in `.github/workflows/docs.yml`
 | macos-arm64 | macos-15 | AppleClang | ARM64 |
 | macos-x64 | macos-15-intel | AppleClang | x86-64 |
 | sanitize | ubuntu-24.04 | Clang, ASan + UBSan | x86-64 |
+| tsan | ubuntu-24.04 | Clang, ThreadSanitizer | x86-64 |
 | linux-x64-sde-&lt;cpu&gt; | ubuntu-24.04 | Clang, run under Intel SDE (four CPUs, below) | x86-64 |
 
 The `sde` jobs run the tests under Intel's Software Development Emulator,

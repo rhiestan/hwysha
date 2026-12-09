@@ -33,6 +33,19 @@
       "cacheVariables": { "HWYSHA_SANITIZE": "ON" }
     },
     {
+      "name": "tsan",
+      "displayName": "ThreadSanitizer (GCC/Clang), everything instrumented",
+      "inherits": "base",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "CMAKE_CXX_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_C_FLAGS": "-fsanitize=thread -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=thread",
+        "CMAKE_SHARED_LINKER_FLAGS": "-fsanitize=thread"
+      }
+    },
+    {
       "name": "fuzz",
       "displayName": "libFuzzer with ASan + UBSan (Clang)",
       "inherits": "base",
@@ -65,6 +78,7 @@
     { "name": "release", "configurePreset": "release" },
     { "name": "debug", "configurePreset": "debug" },
     { "name": "sanitize", "configurePreset": "sanitize" },
+    { "name": "tsan", "configurePreset": "tsan" },
     { "name": "fuzz", "configurePreset": "fuzz" },
     { "name": "msvc", "configurePreset": "msvc", "configuration": "Release" },
     { "name": "clang-cl", "configurePreset": "clang-cl" }
@@ -73,6 +87,7 @@
     { "name": "release", "configurePreset": "release", "output": { "outputOnFailure": true } },
     { "name": "debug", "configurePreset": "debug", "output": { "outputOnFailure": true } },
     { "name": "sanitize", "configurePreset": "sanitize", "output": { "outputOnFailure": true } },
+    { "name": "tsan", "configurePreset": "tsan", "output": { "outputOnFailure": true } },
     { "name": "msvc", "configurePreset": "msvc", "configuration": "Release", "output": { "outputOnFailure": true } },
     { "name": "clang-cl", "configurePreset": "clang-cl", "output": { "outputOnFailure": true } }
   ]

@@ -168,6 +168,29 @@ jobs:
         # would take minutes.
         run: ctest --test-dir build --output-on-failure -LE slow
 
+  # ThreadSanitizer: everything (hwysha, Highway, tests) is instrumented.
+  # tests/thread_test.cc hashes from several threads while another switches
+  # kernels; TSan reports any data race.
+  tsan:
+    name: linux-x64-clang-tsan
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      # TSan's fixed memory layout does not fit the address space
+      # randomization of recent kernels ("unexpected memory mapping").
+      - name: Reduce ASLR entropy for TSan
+        run: sudo sysctl vm.mmap_rnd_bits=28
+      - name: Configure
+        run: cmake --preset tsan -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+      - name: Build
+        run: cmake --build --preset tsan
+      - name: Test
+        env:
+          TSAN_OPTIONS: halt_on_error=1 second_deadlock_stack=1
+        run: ctest --preset tsan -LE slow
+
   # The tests under Intel's Software Development Emulator, emulating CPUs
   # the hosted runners are not: one with the x86 SHA512 extension (whose
   # kernel would otherwise never run), and older ones without SHA-NI, where
@@ -258,7 +281,7 @@ jobs:
   release:
     name: Publish release
     if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
-    needs: [build, sanitize, sde, bench-report]
+    needs: [build, sanitize, tsan, sde, bench-report]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

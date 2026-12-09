@@ -125,4 +125,7 @@ A hasher keeps the kernel that was active when its message started
 
 Different hasher objects may be used concurrently from different threads.
 A single object must not be used from several threads at once without
-external synchronization. Kernel selection on first use is thread-safe.
+external synchronization. Kernel selection on first use is thread-safe,
+and `SelectKernel()` may be called while other threads are hashing; a
+hasher keeps the kernel its message started with. `tests/thread_test.cc`
+checks this under ThreadSanitizer.

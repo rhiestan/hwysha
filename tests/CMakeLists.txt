@@ -7,11 +7,14 @@ add_executable(hwysha_tests
   api_test.cc
   kernel_test.cc
   long_message_test.cc
+  thread_test.cc
   nist_sha2_test.cc
   nist_sha3_test.cc
 )
 # hwy::hwy for hwy::SetSupportedTargetsForTest (tests/kernel_util.h).
-target_link_libraries(hwysha_tests PRIVATE hwysha::hwysha hwy::hwy)
+find_package(Threads REQUIRED)  # thread_test.cc
+target_link_libraries(hwysha_tests PRIVATE hwysha::hwysha hwy::hwy
+  Threads::Threads)
 # SYSTEM: do not apply our strict warning flags to doctest itself.
 target_include_directories(hwysha_tests SYSTEM PRIVATE
   ${PROJECT_SOURCE_DIR}/third_party/doctest)

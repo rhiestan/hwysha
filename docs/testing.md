@@ -9,6 +9,7 @@ The test suite uses [doctest](https://github.com/doctest/doctest)
 | `tests/nist_sha3_test.cc` | SHA3-224/256/384/512 and SHAKE128/256 against NIST CAVP |
 | `tests/api_test.cc` | streaming, reuse, copies, incremental squeeze, runtime info |
 | `tests/kernel_test.cc` | kernel registry; every kernel against the scalar reference |
+| `tests/thread_test.cc` | concurrent hashing while `SelectKernel()` switches kernels (ThreadSanitizer in CI) |
 | `tests/long_message_test.cc` | the 1 GiB test vector (CTest `hwysha_tests_long`, label `slow`) |
 | `tests/package/` | an installed package can be found and used with CMake |
 | `fuzz/hash_fuzzer.cc` | differential fuzzer: against the scalar kernel and OpenSSL |
@@ -102,6 +103,33 @@ run the test binary directly. Locally:
 ctest --preset release -LE slow                           # without it
 build/release/bin/hwysha_tests --no-skip -tc="*1 GiB*"    # only it
 ```
+
+## Thread safety
+
+`tests/thread_test.cc` checks the documented guarantees: different hashers
+may be used concurrently, and `SelectKernel()` may be called while other
+threads are hashing. Four threads hash messages around the block
+boundaries with SHA-256, SHA-512, SHA3-256 and SHAKE128, one-shot and
+streaming, while another thread switches every kernel family through all
+its implementations and reads `KernelName()` and `AvailableKernels()`.
+Every digest must be correct. A second test moves a hasher between
+threads in the middle of a message.
+
+In a normal build this checks results only. The CI job
+`linux-x64-clang-tsan` builds everything, Highway included, with
+ThreadSanitizer, which also reports data races:
+
+```sh
+cmake --preset tsan            # GCC or Clang; Linux or macOS
+cmake --build --preset tsan
+ctest --preset tsan -LE slow
+```
+
+To check that the test would find a race, the atomic pointer to the
+active kernel in `src/dispatch.cc` was replaced by a plain pointer; TSan
+reported the race between `SelectKernel()` and `Sha256Engine::Init()`
+immediately. The suite was also run with TSan using GCC 10 and Clang 11
+(Debian 11).
 
 ## Testing every kernel
 
