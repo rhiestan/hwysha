@@ -83,10 +83,10 @@ The OpenSSL column is from the clang run; the MSVC ratios use the OpenSSL
 numbers of their own run, which differed by less than 1%.
 
 Results for every CI platform (x86-64 and ARM64; Linux, Windows and macOS)
-are in the `benchmarks` artifact. The libcrypto found on the Windows ARM64
-runner is built without assembly, so its ratios of 1.3-5 say nothing about
-optimized OpenSSL. Results are also of each CI run, in the job summaries, and
-attached to every release as `benchmarks.md`.
+are in the `benchmarks` artifact of each CI run, in the job summaries, and
+attached to every release as `benchmarks.md`. The libcrypto found on the
+Windows ARM64 runner is built without assembly, so its ratios of 1.3-5 say
+nothing about optimized OpenSSL.
 
 ## Where hwysha is slower, and why
 
