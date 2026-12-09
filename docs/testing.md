@@ -9,6 +9,7 @@ The test suite uses [doctest](https://github.com/doctest/doctest)
 | `tests/nist_sha3_test.cc` | SHA3-224/256/384/512 and SHAKE128/256 against NIST CAVP |
 | `tests/api_test.cc` | streaming, reuse, copies, incremental squeeze, runtime info |
 | `tests/kernel_test.cc` | kernel registry; every kernel against the scalar reference |
+| `tests/long_message_test.cc` | the 1 GiB test vector (CTest `hwysha_tests_long`, label `slow`) |
 | `tests/package/` | an installed package can be found and used with CMake |
 | `fuzz/hash_fuzzer.cc` | differential fuzzer: against the scalar kernel and OpenSSL |
 
@@ -76,6 +77,31 @@ vary per record.
 - `Update(nullptr, 0)` is valid.
 - SHAKE output squeezed in chunks equals one-shot output, including chunks
   around the rate boundary.
+
+## The 1 GiB test vector
+
+`tests/long_message_test.cc` hashes the "extremely long message": the
+64-byte string `abcdefghbcdefghi...hijklmno` repeated 16,777,216 times, 1 GiB
+in total, with SHA-256, SHA-512 and SHA3-256. The expected digests are
+published at <https://www.di-mgt.com.au/sha_testvectors.html> (SHA-256,
+SHA-512) and were cross-checked with Python's `hashlib`.
+
+Its length in bits (2^33) does not fit in 32 bits, so it checks the length
+handling and padding for long messages. That code is in the engines, which
+all kernels share; kernels only see whole blocks. The test therefore runs
+once per engine, with the automatically selected kernel, not per kernel or
+Highway target.
+
+It takes about 4 seconds in a Release build, so it is a separate CTest
+test, `hwysha_tests_long`, labelled `slow`; the main `hwysha_tests` run
+skips it. Every CI build job runs it; the sanitizer job, where it would take
+minutes, leaves it out with `ctest -LE slow`, and so do the SDE jobs, which
+run the test binary directly. Locally:
+
+```sh
+ctest --preset release -LE slow                           # without it
+build/release/bin/hwysha_tests --no-skip -tc="*1 GiB*"    # only it
+```
 
 ## Testing every kernel
 

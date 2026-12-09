@@ -163,7 +163,10 @@ jobs:
       - name: Build
         run: cmake --build build --parallel
       - name: Test
-        run: ctest --test-dir build --output-on-failure
+        # Without the 1 GiB test (label "slow"): the code it checks is the
+        # same in every build and runs in the build matrix; under ASan it
+        # would take minutes.
+        run: ctest --test-dir build --output-on-failure -LE slow
 
   # The tests under Intel's Software Development Emulator, emulating CPUs
   # the hosted runners are not: one with the x86 SHA512 extension (whose

@@ -6,6 +6,7 @@ add_executable(hwysha_tests
   test_util.cc
   api_test.cc
   kernel_test.cc
+  long_message_test.cc
   nist_sha2_test.cc
   nist_sha3_test.cc
 )
@@ -28,3 +29,9 @@ if(HWYSHA_HAS_WC2Y_EXTENSIONS)
 endif()
 
 add_test(NAME hwysha_tests COMMAND hwysha_tests)
+# The 1 GiB test vector (tests/long_message_test.cc), skipped by the run
+# above. A few seconds in Release builds; label "slow" so that
+# `ctest -LE slow` can leave it out (sanitizer and Debug builds).
+add_test(NAME hwysha_tests_long
+  COMMAND hwysha_tests --no-skip "--test-case=*1 GiB*")
+set_tests_properties(hwysha_tests_long PROPERTIES LABELS slow)

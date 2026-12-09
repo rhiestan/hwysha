@@ -104,6 +104,7 @@ documentation stops the build.
 
 ```sh
 ctest --preset release                       # all tests
+ctest --preset release -LE slow              # without the 1 GiB test (~4 s)
 build/release/bin/hwysha_tests -tc="*SHA3*"  # doctest filters
 build/release/bin/hwysha_tests --help
 ```
