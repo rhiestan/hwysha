@@ -34,7 +34,7 @@ test vectors (short, long and Monte Carlo tests) on every CI platform.
 | 2 | NIST CAVP test suite (doctest) | done |
 | 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8, Highway), SHA-512 (x86 SHA512, ARMv8.2, Highway), Keccak (unrolled, ARMv8.2 SHA3) | done |
 | 4 | Benchmarks against OpenSSL (`hwysha_bench`, CI report) | done |
-| 5 | Complete documentation, GitHub Pages | in progress |
+| 5 | Complete documentation, GitHub Pages | done |
 
 `hwysum --info` shows which kernel is active on your machine. See
 [docs/architecture.md](docs/architecture.md) for how the kernels are chosen.
