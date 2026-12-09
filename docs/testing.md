@@ -105,8 +105,11 @@ shows what was covered on that runner.
 
 Kernels for instructions that no hosted runner has, currently the x86
 SHA512 extension, are tested by running the whole suite under the Intel
-Software Development Emulator (SDE) in CI; see [ci.md](ci.md). Locally,
-with SDE installed: `sde64 -arl -- build/bin/hwysha_tests`.
+Software Development Emulator (SDE) in CI. CI also emulates older CPUs
+(Haswell, Skylake-X, Westmere) and checks that the automatic choice is
+right there, e.g. the `Highway` SHA-256 kernel without SHA-NI; see
+[ci.md](ci.md#build-matrix). Locally, with SDE installed:
+`sde64 -arl -- build/bin/hwysha_tests` (or `-hsw`, `-skx`, `-wsm`).
 
 ## Fuzzing
 

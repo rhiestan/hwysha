@@ -28,14 +28,23 @@ the documentation site in `.github/workflows/docs.yml`
 | macos-arm64 | macos-15 | AppleClang | ARM64 |
 | macos-x64 | macos-15-intel | AppleClang | x86-64 |
 | sanitize | ubuntu-24.04 | Clang, ASan + UBSan | x86-64 |
-| linux-x64-sde-arrowlake | ubuntu-24.04 | Clang, run under Intel SDE `-arl` | x86-64 |
+| linux-x64-sde-&lt;cpu&gt; | ubuntu-24.04 | Clang, run under Intel SDE (four CPUs, below) | x86-64 |
 
-The `sde` job runs the tests under Intel's Software Development Emulator
-emulating an Arrow Lake CPU, which covers kernels for instructions the
-hosted runners lack (the SHA512 extension). It first checks with
-`hwysum --info` that the `x86-SHA512` kernel is selected. The emulator is
-installed by the `petarpetrovt/setup-sde` action; using it means accepting
-Intel's SDE license.
+The `sde` jobs run the tests under Intel's Software Development Emulator,
+emulating CPUs that the hosted runners are not. Each job first checks with
+`hwysum --info` that hwysha chooses the expected kernels automatically and
+Highway the expected best target, then runs the whole test suite:
+
+| Job | SDE flag | Why | SHA-256 | SHA-512 | Best Highway target |
+|-----|----------|-----|---------|---------|---------------------|
+| arrowlake | `-arl` | x86 SHA512 extension, which no runner has | `SHA-NI` | `x86-SHA512` | AVX2 |
+| haswell | `-hsw` | AVX2 without SHA-NI (Intel client CPUs before Ice Lake) | `Highway` | `Highway` | AVX2 |
+| skylake-x | `-skx` | AVX-512 without SHA-NI | `Highway` | `Highway` | AVX3 |
+| westmere | `-wsm` | no AVX at all | `Highway` | `Highway` | SSE4 |
+
+Keccak uses `unrolled` on all of them. The emulator is installed by the
+`petarpetrovt/setup-sde` action; using it means accepting Intel's SDE
+license.
 
 Each matrix job:
 

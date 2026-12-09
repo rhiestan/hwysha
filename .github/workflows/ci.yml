@@ -165,13 +165,39 @@ jobs:
       - name: Test
         run: ctest --test-dir build --output-on-failure
 
-  # Kernels for instructions the hosted runners lack (the x86 SHA512
-  # extension) run under Intel's Software Development Emulator, emulating an
-  # Arrow Lake CPU.
+  # The tests under Intel's Software Development Emulator, emulating CPUs
+  # the hosted runners are not: one with the x86 SHA512 extension (whose
+  # kernel would otherwise never run), and older ones without SHA-NI, where
+  # hwysha must pick the Highway kernels and Highway the right target.
+  # Each job first checks the automatic choice, then runs all tests.
   sde:
-    name: linux-x64-sde-arrowlake
+    name: linux-x64-sde-${{ matrix.cpu }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cpu: arrowlake     # SHA-NI, SHA512 extension, AVX2
+            sde_flag: -arl
+            sha256: SHA-NI
+            sha512: x86-SHA512
+            target: AVX2
+          - cpu: haswell       # AVX2, no SHA-NI
+            sde_flag: -hsw
+            sha256: Highway
+            sha512: Highway
+            target: AVX2
+          - cpu: skylake-x     # AVX-512, no SHA-NI
+            sde_flag: -skx
+            sha256: Highway
+            sha512: Highway
+            target: AVX3
+          - cpu: westmere      # SSE4.2, no AVX
+            sde_flag: -wsm
+            sha256: Highway
+            sha512: Highway
+            target: SSE4
     steps:
       - uses: actions/checkout@v4
         with:
@@ -187,10 +213,16 @@ jobs:
         run: cmake --build build --parallel
       - name: Check kernel selection under SDE
         run: |
-          "$SDE_PATH/sde64" -arl -- build/bin/hwysum --info | tee info.txt
-          grep -q "SHA-512 kernel: *x86-SHA512" info.txt
+          "$SDE_PATH/sde64" ${{ matrix.sde_flag }} -- build/bin/hwysum --info | tee info.txt
+          check() {
+            grep -qE "$1" info.txt || { echo "::error::expected '$1'"; exit 1; }
+          }
+          check "^Highway targets: ${{ matrix.target }}( |$)"
+          check "^SHA-256 kernel: +${{ matrix.sha256 }} "
+          check "^SHA-512 kernel: +${{ matrix.sha512 }} "
+          check "^Keccak +kernel: +unrolled "
       - name: Test under SDE
-        run: '"$SDE_PATH/sde64" -arl -- build/bin/hwysha_tests'
+        run: '"$SDE_PATH/sde64" ${{ matrix.sde_flag }} -- build/bin/hwysha_tests'
 
   # Combines the per-platform benchmark tables into benchmarks.md.
   bench-report:
