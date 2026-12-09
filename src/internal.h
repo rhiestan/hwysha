@@ -206,8 +206,12 @@ void Sha256BlocksArmv8(uint32_t state[8], const uint8_t* blocks,
 #define HWYSHA_HAVE_SHA256_ARM 0
 #endif
 
-// Portable SIMD kernel built with Highway (vector message schedule, scalar
+// Portable SIMD kernels built with Highway (vector message schedule, scalar
 // rounds), dispatched internally to the best Highway target. Always usable.
+// sha256_hwy.cc
+void Sha256BlocksHighway(uint32_t state[8], const uint8_t* blocks,
+                         size_t num_blocks);
+bool Sha256HighwayWorthwhile();
 // sha512_hwy.cc
 void Sha512BlocksHighway(uint64_t state[8], const uint8_t* blocks,
                          size_t num_blocks);

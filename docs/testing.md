@@ -82,7 +82,7 @@ All NIST tests run once **per kernel the CPU supports**, not only with the
 fastest one: `ForEachKernel()` (`tests/kernel_util.h`) selects each
 implementation in turn with `hwysha::SelectKernel()` and restores the
 automatic choice afterwards. On a CPU with SHA-NI, SHA-256 is therefore
-validated with both the SHA-NI and the scalar kernel.
+validated with the SHA-NI, the Highway and the scalar kernel.
 
 `tests/kernel_test.cc` adds differential tests: each kernel must produce
 the same digests as the scalar reference for every message length from 0 to

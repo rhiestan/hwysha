@@ -32,7 +32,7 @@ test vectors (short, long and Monte Carlo tests) on every CI platform.
 | 0 | Repository, CMake, CI on all platforms | done |
 | 1 | Portable scalar reference implementations | done |
 | 2 | NIST CAVP test suite (doctest) | done |
-| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8), SHA-512 (x86 SHA512, ARMv8.2, Highway), Keccak (unrolled, ARMv8.2 SHA3) | done |
+| 3 | Accelerated kernels: SHA-256 (SHA-NI, ARMv8, Highway), SHA-512 (x86 SHA512, ARMv8.2, Highway), Keccak (unrolled, ARMv8.2 SHA3) | done |
 | 4 | Benchmarks against OpenSSL (`hwysha_bench`, CI report) | done |
 | 5 | Complete documentation, GitHub Pages | in progress |
 
@@ -52,7 +52,8 @@ against OpenSSL 3.2.1, both measured in the same process by `hwysha_bench`:
 | SHAKE128  | unrolled | 260 |   635 |   737 | 1.03 |
 
 hwysha is at least as fast as OpenSSL on small messages, and on par for
-large ones except SHA-512 without CPU support. MSVC builds are 5-20% slower
+large ones except SHA-2 without CPU support (about 0.85, e.g. SHA-256 on
+Intel CPUs before Ice Lake). MSVC builds are 5-20% slower
 than clang builds. Method, MSVC numbers and the reasons for the gaps:
 [docs/benchmarks.md](docs/benchmarks.md). Every CI run measures all
 platforms; releases include the report as `benchmarks.md`.

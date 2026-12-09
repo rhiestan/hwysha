@@ -4,7 +4,8 @@
 // hwysha_bench: throughput of hwysha next to OpenSSL's libcrypto, measured in
 // the same process with the same method, printed as a Markdown table.
 //
-//   hwysha_bench [--libcrypto PATH] [--title TEXT] [ALGORITHM...]
+//   hwysha_bench [--libcrypto PATH] [--title TEXT] [--kernel NAME]...
+//                [ALGORITHM...]
 //
 // OpenSSL is loaded at run time (dlopen / LoadLibrary), so building the
 // benchmark needs no OpenSSL headers or import libraries, and one binary works
@@ -332,12 +333,15 @@ std::string FormatMBps(double mbps) {
 
 void PrintUsage() {
   std::printf(
-      "usage: hwysha_bench [--libcrypto PATH] [--title TEXT] [ALGORITHM...]\n\n"
+      "usage: hwysha_bench [--libcrypto PATH] [--title TEXT] [--kernel NAME]...\n"
+      "                    [ALGORITHM...]\n\n"
       "Measures hwysha and OpenSSL's libcrypto in the same process and\n"
       "prints a Markdown table of MB/s by algorithm and message size.\n\n"
       "  --libcrypto PATH  libcrypto to load (default: $HWYSHA_LIBCRYPTO,\n"
       "                    else the usual names and install locations)\n"
       "  --title TEXT      heading of the report (default: the CPU name)\n"
+      "  --kernel NAME     use hwysha kernel NAME in every family that has\n"
+      "                    it, e.g. Highway or scalar (default: the best)\n"
       "  ALGORITHM         measure only these: SHA-256 SHA-512 SHA3-256\n"
       "                    SHA3-512 SHAKE128 (default: all)\n");
 }
@@ -361,6 +365,20 @@ int main(int argc, char** argv) {
       libcrypto_path = argv[++i];
     } else if (arg == "--title" && i + 1 < argc) {
       title = argv[++i];
+    } else if (arg == "--kernel" && i + 1 < argc) {
+      const char* name = argv[++i];
+      bool selected = false;
+      for (const hwysha::Kernel k : {hwysha::Kernel::kSha256,
+                                     hwysha::Kernel::kSha512,
+                                     hwysha::Kernel::kKeccak}) {
+        if (Contains(hwysha::AvailableKernels(k), name)) {
+          selected = hwysha::SelectKernel(k, name) || selected;
+        }
+      }
+      if (!selected) {
+        std::fprintf(stderr, "kernel not available here: %s\n", name);
+        return 2;
+      }
     } else if (arg[0] != '-') {
       only.push_back(arg);
     } else {

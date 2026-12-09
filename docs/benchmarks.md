@@ -31,8 +31,15 @@ environment variable `HWYSHA_LIBCRYPTO`, then the usual names and locations:
 
 Without libcrypto, only the hwysha column is filled.
 
-For a comparison of the kernels within hwysha (for example SHA-NI against the
-scalar code), use `hwysum --bench`.
+`--kernel NAME` makes hwysha use another kernel, e.g. `--kernel Highway`
+or `--kernel scalar`, in every family that has one of that name. To see
+both libraries on a CPU without SHA-NI, hide SHA-NI from OpenSSL as well:
+
+```sh
+OPENSSL_ia32cap=":~0x20000000" hwysha_bench --kernel Highway SHA-256
+```
+
+For a comparison of all kernels within hwysha, use `hwysum --bench`.
 
 ## Method
 
@@ -96,9 +103,9 @@ nothing about optimized OpenSSL.
   two blocks per schedule, as OpenSSL does with AVX2, gained only 2% and was
   not kept (see [architecture.md](architecture.md#sha-512-with-highway)).
 - **SHA-256 on x86 without SHA-NI** (Intel client CPUs before Ice Lake):
-  hwysha has only the scalar kernel there, about 0.4 of OpenSSL's
-  SIMD-scheduled assembly (Core i7-8700B in CI). A Highway kernel like the
-  SHA-512 one would close most of this gap.
+  the `Highway` kernel reaches about 0.85 of OpenSSL with clang (measured
+  on Zen 3 with SHA-NI hidden from both libraries, see above), for the same
+  reason as SHA-512. The scalar kernel alone was at 0.4-0.45.
 - **SHA-256 with the ARMv8 instructions on Neoverse N2**: about 0.77 at
   16 KiB, while small messages are faster than OpenSSL. On Apple M1 it is
   0.93.

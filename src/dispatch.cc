@@ -7,9 +7,10 @@
 // each with the CPU feature it requires and, optionally, a condition under
 // which it is worth using. On first use the first entry that is supported
 // and worthwhile becomes the active kernel. An entry that is supported but
-// not worthwhile stays available (for tests, benchmarks and SelectKernel()). Engines read the active
-// kernel once per message (in Init()), so changing it with SelectKernel()
-// affects messages started afterwards and never a message in progress.
+// not worthwhile stays available (for tests, benchmarks and
+// SelectKernel()). Engines read the active kernel once per message (in
+// Init()), so changing it with SelectKernel() affects messages started
+// afterwards and never a message in progress.
 
 #include <atomic>
 #include <cstring>
@@ -110,6 +111,7 @@ const Implementation<Sha256BlocksFn> kSha256Impls[] = {
 #if HWYSHA_HAVE_SHA256_ARM
     {"ARMv8-SHA2", &Sha256BlocksArmv8, &CpuFeatures::arm_sha2, nullptr},
 #endif
+    {"Highway", &Sha256BlocksHighway, nullptr, &Sha256HighwayWorthwhile},
     {"scalar", &Sha256BlocksScalar, nullptr, nullptr},
 };
 
