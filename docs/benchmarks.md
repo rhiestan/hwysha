@@ -103,9 +103,10 @@ nothing about optimized OpenSSL.
   two blocks per schedule, as OpenSSL does with AVX2, gained only 2% and was
   not kept (see [architecture.md](architecture.md#sha-512-with-highway)).
 - **SHA-256 on x86 without SHA-NI** (Intel client CPUs before Ice Lake):
-  the `Highway` kernel reaches about 0.85 of OpenSSL with clang (measured
-  on Zen 3 with SHA-NI hidden from both libraries, see above), for the same
-  reason as SHA-512. The scalar kernel alone was at 0.4-0.45.
+  the `Highway` kernel reaches 0.72-0.84 of OpenSSL on the Core i7-8700B
+  in CI (AppleClang) and about 0.85 on Zen 3 with SHA-NI hidden from both
+  libraries (clang, see above), for the same reason as SHA-512. The scalar
+  kernel alone was at 0.4-0.45.
 - **SHA-256 with the ARMv8 instructions on Neoverse N2**: about 0.77 at
   16 KiB, while small messages are faster than OpenSSL. On Apple M1 it is
   0.93.
