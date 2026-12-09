@@ -290,7 +290,8 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      - name: Create GitHub release
+      # A draft, so the notes can be edited before publishing by hand.
+      - name: Create draft GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -11,7 +11,7 @@ the documentation site in `.github/workflows/docs.yml`
 |-------|-----------|
 | Pull request | `build` matrix + `sanitize` + `tsan` + `sde` |
 | Push to `main` | `build` matrix + `sanitize` + `tsan` + `sde`; packages uploaded as workflow artifacts |
-| Push of a tag `v*` | as above, then `release` publishes the packages |
+| Push of a tag `v*` | as above, then `release` creates a draft release with the packages |
 | Manual (`workflow_dispatch`) | as for a push |
 
 ## Build matrix
@@ -89,8 +89,11 @@ share/doc/hwysha                 LICENSE, README.md
    ```
 
 3. CI builds all platforms; if every job passes, the `release` job creates
-   the GitHub release with generated notes, all nine zip files and
+   a **draft** GitHub release with generated notes, all nine zip files and
    `benchmarks.md` attached.
+4. Edit the notes on the release page (or `gh release edit vX.Y.Z
+   --notes-file notes.md`), then publish it there or with
+   `gh release edit vX.Y.Z --draft=false`.
 
 ## Documentation site
 
