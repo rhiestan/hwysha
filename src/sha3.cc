@@ -153,6 +153,10 @@ void KeccakSponge::Squeeze(uint8_t* out, size_t size) noexcept {
 
 void KeccakSponge::Wipe() noexcept { SecureZero(this, sizeof(*this)); }
 
+void KeccakSponge::UseActiveKernel() noexcept {
+  permute_fn_ = ActiveKeccakKernel();
+}
+
 void Sha3Engine::Init(size_t digest_size) noexcept {
   // SHA-3 suffix bits '01' plus the first pad bit (FIPS 202, B.2).
   constexpr uint8_t kSha3Domain = 0x06;

@@ -10,6 +10,7 @@ add_executable(hwysha_tests
   thread_test.cc
   nist_sha2_test.cc
   nist_sha3_test.cc
+  sp800_185_test.cc
 )
 # hwy::hwy for hwy::SetSupportedTargetsForTest (tests/kernel_util.h).
 find_package(Threads REQUIRED)  # thread_test.cc

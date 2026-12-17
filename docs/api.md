@@ -1,7 +1,8 @@
 # API reference
 
-Include `hwysha/hwysha.h` for everything, or `hwysha/sha2.h` /
-`hwysha/sha3.h` for one family. All names are in namespace `hwysha`.
+Include `hwysha/hwysha.h` for everything, or `hwysha/sha2.h`,
+`hwysha/sha3.h` or `hwysha/sp800_185.h` for one family. All names are in
+namespace `hwysha`.
 
 ## Fixed-size hash functions
 
@@ -88,6 +89,117 @@ builds assert this).
 
 The security strength of SHAKE128 is min(128, 8·output bytes / 2) bits.
 Request at least 32 bytes of output for 128-bit collision resistance.
+
+## cSHAKE, KMAC and TupleHash (`hwysha/sp800_185.h`)
+
+The SHA-3 derived functions of NIST SP 800-185, with 128 or 256 bit
+security. All take a *customization string* S, which separates uses: the
+same input with a different S gives unrelated output. Strings are byte
+strings (`std::string_view`), as in most implementations.
+
+### cSHAKE
+
+```cpp
+template <size_t kSecurityBits>   // 128 or 256
+class CShake {
+ public:
+  static constexpr size_t kBlockSize;   // rate: 168 (cSHAKE128), 136 (cSHAKE256)
+
+  explicit CShake(std::string_view customization = {},
+                  std::string_view function_name = {});
+  void    Reset();                       // new message, same S and N
+  CShake& Update(const void* data, size_t size);
+  CShake& Update(std::string_view bytes);
+  void    Squeeze(uint8_t* out, size_t size);   // may be called repeatedly
+
+  static void Hash(const void* data, size_t size, uint8_t* out, size_t out_size,
+                   std::string_view customization = {},
+                   std::string_view function_name = {});
+};
+using CShake128 = CShake<128>;
+using CShake256 = CShake<256>;
+```
+
+Used like `Shake`. The function name N is reserved for functions NIST
+defines on top of cSHAKE; leave it empty. With empty S and N, cSHAKE is
+SHAKE.
+
+### KMAC
+
+```cpp
+template <size_t kSecurityBits>   // 128 or 256
+class Kmac {
+ public:
+  Kmac(const void* key, size_t key_size, std::string_view customization = {});
+  explicit Kmac(std::string_view key, std::string_view customization = {});
+  void  Reset();                          // new message, same key and S
+  Kmac& Update(const void* data, size_t size);
+  Kmac& Update(std::string_view bytes);
+
+  void  Final(uint8_t* out, size_t size); // KMAC, L = 8 * size; then Reset()
+  template <size_t kOutBytes>
+  std::array<uint8_t, kOutBytes> Final();
+  bool  Verify(const uint8_t* tag, size_t tag_size);  // constant time; then Reset()
+  void  Squeeze(uint8_t* out, size_t size);           // KMACXOF
+
+  static void Mac(const void* key, size_t key_size, const void* data, size_t size,
+                  uint8_t* out, size_t out_size, std::string_view customization = {});
+};
+using Kmac128 = Kmac<128>;
+using Kmac256 = Kmac<256>;
+```
+
+```cpp
+hwysha::Kmac256 mac(key, key_len, "my protocol v1");
+mac.Update(message, message_len);
+auto tag = mac.Final<32>();                 // 32-byte tag
+
+hwysha::Kmac256 check(key, key_len, "my protocol v1");
+check.Update(message, message_len);
+if (!check.Verify(received_tag, received_tag_len)) { /* reject */ }
+```
+
+- `Final(out, size)` is KMAC with output length L = 8 · `size` bits. L is
+  part of the input, so a 64-byte tag does not start with the 32-byte tag.
+- `Squeeze()` is KMACXOF: output of any length, read incrementally, where
+  shorter output is a prefix of longer output. It is unrelated to the
+  output of `Final()`. Do not mix the two for one message.
+- `Verify()` compares in constant time and returns false for tags shorter
+  than 4 bytes (SP 800-185, 8.4.2, forbids MACs under 32 bits). Prefer it
+  to comparing the output of `Final()` with `memcmp`.
+- The key should be at least 16 bytes for KMAC128 and 32 bytes for
+  KMAC256. The object keeps the absorbed key, so `Final()`, `Verify()` and
+  `Reset()` do not process it again; the destructor wipes it.
+
+### TupleHash
+
+```cpp
+template <size_t kSecurityBits>   // 128 or 256
+class TupleHash {
+ public:
+  explicit TupleHash(std::string_view customization = {});
+  void       Reset();                          // new, empty tuple
+  TupleHash& Add(const void* data, size_t size);   // one complete element
+  TupleHash& Add(std::string_view element);
+
+  void Final(uint8_t* out, size_t size);       // TupleHash, L = 8 * size; then Reset()
+  template <size_t kOutBytes>
+  std::array<uint8_t, kOutBytes> Final();
+  void Squeeze(uint8_t* out, size_t size);     // TupleHashXOF
+
+  static void Hash(std::initializer_list<std::string_view> elements,
+                   uint8_t* out, size_t out_size,
+                   std::string_view customization = {});
+};
+using TupleHash128 = TupleHash<128>;
+using TupleHash256 = TupleHash<256>;
+```
+
+TupleHash hashes a sequence of strings so that the boundaries count:
+`("ab", "c")`, `("a", "bc")` and `("abc")` give three unrelated results.
+Use it instead of hashing a concatenation, e.g. for protocol transcripts
+or for several fields of a record. Each `Add()` call is one element;
+`Final()` and `Squeeze()` work as for KMAC.
 
 ## Runtime information (`hwysha/info.h`)
 

@@ -6,7 +6,8 @@
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/rhiestan/hwysha/blob/main/LICENSE)
 
 hwysha implements the secure hash functions of FIPS 180-4 (SHA-2) and
-FIPS 202 (SHA-3, SHAKE). Goals:
+FIPS 202 (SHA-3, SHAKE), and the SHA-3 derived functions of SP 800-185
+(cSHAKE, KMAC, TupleHash). Goals:
 
 1. **Portable**: MSVC, Clang and GCC; Windows, Linux and macOS; x86-64 and ARM64.
 2. **Fast**: performance comparable to OpenSSL, by choosing the best kernel
@@ -21,9 +22,12 @@ FIPS 202 (SHA-3, SHAKE). Goals:
 | SHA-2  | `Sha224`, `Sha256`, `Sha384`, `Sha512`, `Sha512_224`, `Sha512_256` | FIPS 180-4 |
 | SHA-3  | `Sha3_224`, `Sha3_256`, `Sha3_384`, `Sha3_512` | FIPS 202 |
 | XOF    | `Shake128`, `Shake256` | FIPS 202 |
+| SHA-3 derived | `CShake128/256`, `Kmac128/256` (MAC, also KMACXOF), `TupleHash128/256` (also TupleHashXOF) | SP 800-185 |
 
-All algorithms are validated against the complete NIST CAVP byte-oriented
-test vectors (short, long and Monte Carlo tests) on every CI platform.
+SHA-2, SHA-3 and SHAKE are validated against the complete NIST CAVP
+byte-oriented test vectors (short, long and Monte Carlo tests) on every CI
+platform; the SP 800-185 functions against the NIST samples and further
+vectors from an independent implementation.
 
 ## Status
 
@@ -76,6 +80,11 @@ hwysha::Shake256 xof;
 xof.Update(seed, seed_len);
 uint8_t key[32];
 xof.Squeeze(key, sizeof(key));
+
+// Message authentication code (KMAC256, 32-byte tag)
+hwysha::Kmac256 mac(mac_key, mac_key_len, "my protocol v1");
+mac.Update(message, message_len);
+std::array<uint8_t, 32> tag = mac.Final<32>();
 ```
 
 See [docs/api.md](docs/api.md) for the full API.

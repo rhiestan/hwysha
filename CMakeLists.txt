@@ -120,6 +120,7 @@ add_library(hwysha
   src/sha3.cc
   src/keccak_arm.cc   # empty unless compiling for ARM64
   src/keccak_hwy.cc   # compiled once per Highway target
+  src/sp800_185.cc    # cSHAKE, KMAC, TupleHash
 )
 add_library(hwysha::hwysha ALIAS hwysha)
 

@@ -10,6 +10,7 @@
 #include "hwysha/info.h"
 #include "hwysha/sha2.h"
 #include "hwysha/sha3.h"
+#include "hwysha/sp800_185.h"
 #include "hwysha/version.h"
 
 #endif  // HWYSHA_HWYSHA_H_

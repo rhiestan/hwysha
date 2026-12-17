@@ -5,10 +5,15 @@
 //
 // The fuzzer input chooses an algorithm, a kernel, a Highway target, how the
 // message is split into Update() calls, where the hasher is copied, how
-// SHAKE output is squeezed, and the message itself. The result must equal
-//   1. the one-shot hash computed with the scalar reference kernel, and
-//   2. if built with OpenSSL (HWYSHA_FUZZ_WITH_OPENSSL), OpenSSL's result,
-//      an independent implementation.
+// SHAKE output is squeezed, and the message itself; for cSHAKE, KMAC and
+// TupleHash also the customization string, function name, key and output
+// mode. The result must equal
+//   1. the one-shot hash computed with the scalar reference kernel,
+//   2. for KMAC and TupleHash, a reference built here from the public cSHAKE
+//      and the encodings of SP 800-185, written independently of the
+//      library's, and
+//   3. if built with OpenSSL (HWYSHA_FUZZ_WITH_OPENSSL), OpenSSL's result,
+//      an independent implementation (KMAC needs OpenSSL 3).
 // Any difference aborts with a description, which libFuzzer reports as a
 // crash. Built with AddressSanitizer and UBSan, so out-of-bounds accesses in
 // the buffering and padding code are found as well.
@@ -30,6 +35,11 @@
 
 #if HWYSHA_FUZZ_WITH_OPENSSL
 #include <openssl/evp.h>
+#include <openssl/opensslv.h>
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+#include <openssl/core_names.h>
+#define HWYSHA_FUZZ_OPENSSL_KMAC 1
+#endif
 #endif
 
 namespace {
@@ -44,6 +54,11 @@ struct Plan {
   size_t copy_after = 0;         // continue with a copy after this many chunks
   std::vector<size_t> squeezes;  // SHAKE: sizes of the Squeeze() calls
   size_t offset = 0;             // misalignment of the message in memory
+  // cSHAKE, KMAC and TupleHash only:
+  bool xof = false;    // KMACXOF / TupleHashXOF instead of a fixed length
+  std::string custom;  // customization string S
+  std::string name;    // cSHAKE function name N
+  std::string key;     // KMAC key
 };
 
 Plan ReadPlan(FuzzedDataProvider& in) {
@@ -64,12 +79,14 @@ Plan ReadPlan(FuzzedDataProvider& in) {
   return plan;
 }
 
-// Feeds `msg` to `hasher` in the planned chunks. After chunk `copy_after`,
-// continues with a copy of the hasher (the original is destroyed, which
-// wipes it), so copies must carry the complete state.
+// Feeds `msg` to a copy of `fresh` in the planned chunks. After chunk
+// `copy_after`, continues with a copy of the hasher (the original is reset,
+// and destroyed later, which wipes it), so copies must carry the complete
+// state.
 template <class Hasher>
-Hasher AbsorbPlanned(const Plan& plan, const uint8_t* msg, size_t size) {
-  Hasher hasher;
+Hasher AbsorbPlanned(const Hasher& fresh, const Plan& plan, const uint8_t* msg,
+                     size_t size) {
+  Hasher hasher = fresh;
   size_t pos = 0;
   for (size_t i = 0; i <= plan.chunks.size(); ++i) {
     if (i == plan.copy_after) {
@@ -84,6 +101,26 @@ Hasher AbsorbPlanned(const Plan& plan, const uint8_t* msg, size_t size) {
   }
   hasher.Update(msg + pos, size - pos);
   return hasher;
+}
+
+// Reads the planned Squeeze() calls.
+template <class Xof>
+Bytes SqueezePlanned(Xof& xof, const Plan& plan) {
+  size_t total = 0;
+  for (size_t n : plan.squeezes) total += n;
+  Bytes out(total);
+  size_t pos = 0;
+  for (size_t n : plan.squeezes) {
+    xof.Squeeze(n == 0 ? nullptr : out.data() + pos, n);
+    pos += n;
+  }
+  return out;
+}
+
+size_t TotalSqueezed(const Plan& plan) {
+  size_t total = 0;
+  for (size_t n : plan.squeezes) total += n;
+  return total;
 }
 
 // ---------------------------------------------------------------- checks
@@ -163,7 +200,7 @@ void CheckFixed(const char* name, const void* (*openssl_md)(),
   });
 
   // Streaming in the planned chunks, with a copy along the way.
-  Hasher hasher = AbsorbPlanned<Hasher>(plan, msg, size);
+  Hasher hasher = AbsorbPlanned(Hasher(), plan, msg, size);
   Expect(name, "streaming", expected, to_bytes(hasher.Final()));
   // Final() reset the hasher: it is ready for the next message.
   Expect(name, "reuse after Final()", expected,
@@ -192,19 +229,224 @@ void CheckShake(const char* name, const void* (*openssl_md)(),
   });
 
   // Streaming input, then the output in the planned pieces.
-  Xof xof = AbsorbPlanned<Xof>(plan, msg, size);
-  Bytes actual(total);
-  size_t pos = 0;
-  for (size_t n : plan.squeezes) {
-    xof.Squeeze(actual.data() + pos, n);
-    pos += n;
-  }
-  Expect(name, "streaming", expected, actual);
+  Xof xof = AbsorbPlanned(Xof(), plan, msg, size);
+  Expect(name, "streaming", expected, SqueezePlanned(xof, plan));
 
 #if HWYSHA_FUZZ_WITH_OPENSSL
   const EVP_MD* md = static_cast<const EVP_MD*>(openssl_md());
   Expect(name, "OpenSSL", OpenSslHash(md, msg, size, total), expected);
 #endif
+}
+
+// ---------------------------------------------------------------- SP 800-185
+
+// The encodings of SP 800-185, 2.3, written independently of
+// src/sp800_185.cc: straight from the definitions, with byte vectors.
+Bytes LeftEncode(uint64_t x) {
+  Bytes b;
+  do {
+    b.insert(b.begin(), static_cast<uint8_t>(x));
+    x >>= 8;
+  } while (x != 0);
+  b.insert(b.begin(), static_cast<uint8_t>(b.size()));
+  return b;
+}
+Bytes RightEncode(uint64_t x) {
+  Bytes b = LeftEncode(x);
+  b.push_back(b[0]);
+  b.erase(b.begin());
+  return b;
+}
+Bytes EncodeString(const uint8_t* data, size_t size) {
+  Bytes b = LeftEncode(uint64_t{size} * 8);
+  b.insert(b.end(), data, data + size);
+  return b;
+}
+Bytes Bytepad(const Bytes& x, size_t w) {
+  Bytes b = LeftEncode(w);
+  b.insert(b.end(), x.begin(), x.end());
+  while (b.size() % w != 0) b.push_back(0);
+  return b;
+}
+const uint8_t* Data(const std::string& s) {
+  return reinterpret_cast<const uint8_t*>(s.data());
+}
+
+// KMAC (4.3) and TupleHash (5.3) as cSHAKE of the encoded input.
+template <size_t kBits>
+Bytes ReferenceKmac(const Plan& plan, const uint8_t* msg, size_t size,
+                    size_t out_size) {
+  hwysha::CShake<kBits> c(plan.custom, "KMAC");
+  const Bytes key = Bytepad(EncodeString(Data(plan.key), plan.key.size()),
+                            hwysha::CShake<kBits>::kBlockSize);
+  c.Update(key.data(), key.size());
+  c.Update(msg, size);
+  const Bytes l = RightEncode(plan.xof ? 0 : uint64_t{out_size} * 8);
+  c.Update(l.data(), l.size());
+  Bytes out(out_size);
+  c.Squeeze(out.data(), out.size());
+  return out;
+}
+template <size_t kBits>
+Bytes ReferenceTupleHash(const Plan& plan, const std::vector<Bytes>& elements,
+                         size_t out_size) {
+  hwysha::CShake<kBits> c(plan.custom, "TupleHash");
+  for (const Bytes& e : elements) {
+    const Bytes encoded = EncodeString(e.data(), e.size());
+    c.Update(encoded.data(), encoded.size());
+  }
+  const Bytes l = RightEncode(plan.xof ? 0 : uint64_t{out_size} * 8);
+  c.Update(l.data(), l.size());
+  Bytes out(out_size);
+  c.Squeeze(out.data(), out.size());
+  return out;
+}
+
+#if HWYSHA_FUZZ_OPENSSL_KMAC
+// OpenSSL 3 accepts keys of 4 to 512 bytes and S of at most 512 bytes.
+bool OpenSslKmacAccepts(const Plan& plan, size_t out_size) {
+  return plan.key.size() >= 4 && plan.key.size() <= 512 &&
+         plan.custom.size() <= 512 && out_size != 0;
+}
+
+Bytes OpenSslKmac(size_t bits, const Plan& plan, const uint8_t* msg,
+                  size_t size, size_t out_size) {
+  static EVP_MAC* const kmac128 = EVP_MAC_fetch(nullptr, "KMAC-128", nullptr);
+  static EVP_MAC* const kmac256 = EVP_MAC_fetch(nullptr, "KMAC-256", nullptr);
+  EVP_MAC_CTX* ctx = EVP_MAC_CTX_new(bits == 128 ? kmac128 : kmac256);
+  int xof = plan.xof ? 1 : 0;
+  size_t out_len = out_size;
+  std::string custom = plan.custom;
+  const OSSL_PARAM params[] = {
+      OSSL_PARAM_construct_octet_string(OSSL_MAC_PARAM_CUSTOM, &custom[0],
+                                        custom.size()),
+      OSSL_PARAM_construct_int(OSSL_MAC_PARAM_XOF, &xof),
+      OSSL_PARAM_construct_size_t(OSSL_MAC_PARAM_SIZE, &out_len),
+      OSSL_PARAM_construct_end()};
+  Bytes out(out_size);
+  size_t written = 0;
+  const bool ok =
+      ctx != nullptr &&
+      EVP_MAC_init(ctx, Data(plan.key), plan.key.size(), params) == 1 &&
+      EVP_MAC_update(ctx, msg, size) == 1 &&
+      EVP_MAC_final(ctx, out.data(), &written, out.size()) == 1 &&
+      written == out_size;
+  EVP_MAC_CTX_free(ctx);
+  if (!ok) {
+    std::fprintf(stderr, "hwysha_fuzz: OpenSSL KMAC failed\n");
+    std::abort();
+  }
+  return out;
+}
+#endif
+
+template <size_t kBits>
+void CheckCShake(const char* name, const void* (*)(), const Selection& sel,
+                 const Plan& plan, const uint8_t* msg, size_t size) {
+  const Bytes expected = WithScalar(sel.family, sel.kernel, [&] {
+    Bytes out(TotalSqueezed(plan));
+    hwysha::CShake<kBits>::Hash(msg, size, out.data(), out.size(),
+                                plan.custom, plan.name);
+    return out;
+  });
+  hwysha::CShake<kBits> xof = AbsorbPlanned(
+      hwysha::CShake<kBits>(plan.custom, plan.name), plan, msg, size);
+  Expect(name, "streaming", expected, SqueezePlanned(xof, plan));
+
+  if (plan.custom.empty() && plan.name.empty()) {  // then it is SHAKE
+    Bytes shake(expected.size());
+    hwysha::Shake<kBits>::Hash(msg, size, shake.data(), shake.size());
+    Expect(name, "SHAKE (empty N and S)", shake, expected);
+  }
+}
+
+template <size_t kBits>
+void CheckKmac(const char* name, const void* (*)(), const Selection& sel,
+               const Plan& plan, const uint8_t* msg, size_t size) {
+  using Kmac = hwysha::Kmac<kBits>;
+  const size_t out_size = TotalSqueezed(plan);
+  const Kmac fresh(plan.key, plan.custom);
+  const Bytes expected = WithScalar(sel.family, sel.kernel, [&] {
+    Bytes out(out_size);
+    if (plan.xof) {
+      Kmac mac(plan.key, plan.custom);  // not a copy: uses the scalar kernel
+      mac.Update(msg, size);
+      mac.Squeeze(out.data(), out.size());
+    } else {
+      Kmac::Mac(plan.key.data(), plan.key.size(), msg, size, out.data(),
+                out.size(), plan.custom);
+    }
+    return out;
+  });
+
+  Kmac mac = AbsorbPlanned(fresh, plan, msg, size);
+  if (plan.xof) {
+    Expect(name, "streaming KMACXOF", expected, SqueezePlanned(mac, plan));
+  } else {
+    Bytes out(out_size);
+    mac.Final(out.data(), out.size());
+    Expect(name, "streaming", expected, out);
+    // Final() returned to the keyed state.
+    mac.Update(msg, size);
+    const bool ok = mac.Verify(expected.data(), expected.size());
+    if (ok != (out_size >= 4)) {
+      Fail(name, "Verify() (1: accepted)",
+           Bytes{static_cast<uint8_t>(out_size >= 4)},
+           Bytes{static_cast<uint8_t>(ok)});
+    }
+  }
+  Expect(name, "SP 800-185 reference", ReferenceKmac<kBits>(plan, msg, size,
+                                                            out_size),
+         expected);
+#if HWYSHA_FUZZ_OPENSSL_KMAC
+  if (OpenSslKmacAccepts(plan, out_size)) {
+    Expect(name, "OpenSSL", OpenSslKmac(kBits, plan, msg, size, out_size),
+           expected);
+  }
+#endif
+}
+
+template <size_t kBits>
+void CheckTupleHash(const char* name, const void* (*)(), const Selection& sel,
+                    const Plan& plan, const uint8_t* msg, size_t size) {
+  using TupleHash = hwysha::TupleHash<kBits>;
+  // The planned chunks are the elements, the rest of the message the last.
+  std::vector<Bytes> elements;
+  size_t pos = 0;
+  for (size_t chunk : plan.chunks) {
+    const size_t n = chunk < size - pos ? chunk : size - pos;
+    elements.emplace_back(msg + pos, msg + pos + n);
+    pos += n;
+  }
+  elements.emplace_back(msg + pos, msg + size);
+
+  const size_t out_size = TotalSqueezed(plan);
+  auto finish = [&](TupleHash& h) {
+    if (plan.xof) return SqueezePlanned(h, plan);
+    Bytes out(out_size);
+    h.Final(out.data(), out.size());
+    return out;
+  };
+  const Bytes expected = WithScalar(sel.family, sel.kernel, [&] {
+    TupleHash h(plan.custom);
+    for (const Bytes& e : elements) h.Add(e.data(), e.size());
+    return finish(h);
+  });
+
+  // With a copy after element `copy_after`.
+  TupleHash h(plan.custom);
+  for (size_t i = 0; i < elements.size(); ++i) {
+    if (i == plan.copy_after) {
+      TupleHash copy = h;
+      h.Reset();
+      h = copy;
+    }
+    h.Add(elements[i].empty() ? nullptr : elements[i].data(),
+          elements[i].size());
+  }
+  Expect(name, "streaming", expected, finish(h));
+  Expect(name, "SP 800-185 reference",
+         ReferenceTupleHash<kBits>(plan, elements, out_size), expected);
 }
 
 #if HWYSHA_FUZZ_WITH_OPENSSL
@@ -219,6 +461,7 @@ struct Algorithm {
   void (*check)(const char*, const void* (*)(), const Selection&,
                 const Plan&, const uint8_t*, size_t);
   const void* (*openssl_md)();
+  bool sp800_185 = false;  // reads S, N, key and the output mode
 };
 
 const Algorithm kAlgorithms[] = {
@@ -246,6 +489,14 @@ const Algorithm kAlgorithms[] = {
      HWYSHA_MD(EVP_shake128)},
     {"SHAKE256", hwysha::Kernel::kKeccak, &CheckShake<hwysha::Shake256>,
      HWYSHA_MD(EVP_shake256)},
+    {"cSHAKE128", hwysha::Kernel::kKeccak, &CheckCShake<128>, nullptr, true},
+    {"cSHAKE256", hwysha::Kernel::kKeccak, &CheckCShake<256>, nullptr, true},
+    {"KMAC128", hwysha::Kernel::kKeccak, &CheckKmac<128>, nullptr, true},
+    {"KMAC256", hwysha::Kernel::kKeccak, &CheckKmac<256>, nullptr, true},
+    {"TupleHash128", hwysha::Kernel::kKeccak, &CheckTupleHash<128>, nullptr,
+     true},
+    {"TupleHash256", hwysha::Kernel::kKeccak, &CheckTupleHash<256>, nullptr,
+     true},
 };
 constexpr size_t kNumAlgorithms = sizeof(kAlgorithms) / sizeof(kAlgorithms[0]);
 
@@ -277,7 +528,14 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const std::vector<int64_t>& targets = HighwayTargets();
   const int64_t target =
       targets[in.ConsumeIntegralInRange<size_t>(0, targets.size() - 1)];
-  const Plan plan = ReadPlan(in);
+  Plan plan = ReadPlan(in);
+  if (algo.sp800_185) {
+    // Lengths around OpenSSL's limits (512 bytes) and several blocks.
+    plan.xof = in.ConsumeBool();
+    plan.custom = in.ConsumeRandomLengthString(600);
+    plan.name = in.ConsumeRandomLengthString(40);
+    plan.key = in.ConsumeRandomLengthString(600);
+  }
 
   // The message, copied to a fresh allocation at the planned misalignment,
   // so that ASan detects reads past its end.

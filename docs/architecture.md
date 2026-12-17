@@ -4,10 +4,12 @@ hwysha has four layers. Each layer only knows the one below it.
 
 ```
   ┌──────────────────────────────────────────────────────────────┐
-  │ Public API      FixedHasher<Engine, N>, Shake<bits>          │  include/hwysha/hasher.h
+  │ Public API      FixedHasher<Engine, N>, Shake<bits>,         │  include/hwysha/hasher.h
+  │                 CShake, Kmac, TupleHash <bits>               │  include/hwysha/sp800_185.h
   │                 aliases Sha256, Sha3_512, Shake128, ...      │  include/hwysha/sha2.h, sha3.h
   ├──────────────────────────────────────────────────────────────┤
-  │ Engines         Sha256Engine, Sha512Engine, KeccakSponge     │  src/sha256.cc, sha512.cc, sha3.cc
+  │ Engines         Sha256Engine, Sha512Engine, KeccakSponge,    │  src/sha256.cc, sha512.cc, sha3.cc
+  │                 Sp800185Sponge (SP 800-185 encodings)        │  src/sp800_185.cc
   │                 buffering, padding, length encoding, output  │
   ├──────────────────────────────────────────────────────────────┤
   │ Kernels         compress N blocks / permute the state        │  src/*.cc (scalar), more to come
@@ -33,6 +35,13 @@ for SHA-2, rate for SHA-3), so related algorithms share all their code.
 
 SHAKE has its own small template `Shake<kSecurityBits>`, because an XOF has
 no fixed digest and supports repeated `Squeeze()` calls.
+
+The SP 800-185 functions (`sp800_185.h`) are thin templates over
+`detail::Sp800185Sponge` in `src/sp800_185.cc`. It wraps a `KeccakSponge`
+and adds the encodings of SP 800-185 (left_encode, right_encode,
+encode_string, bytepad). After the customization string, and for KMAC the
+key, have been absorbed, it saves a copy of the sponge, so `Reset()` and
+`Final()` return to that point without processing them again.
 
 ## Engines
 
@@ -242,6 +251,7 @@ Platform notes:
 | `src/internal.h` | byte order helpers, rotations, `SecureZero`, target attribute macros, kernel declarations |
 | `src/cpu_features.h`, `.cc` | detection of the SHA instruction set extensions |
 | `src/sha256.cc`, `src/sha512.cc`, `src/sha3.cc` | engines and scalar kernels |
+| `src/sp800_185.cc` | cSHAKE, KMAC and TupleHash on the Keccak sponge |
 | `src/sha256_x86.cc` | SHA-256 with SHA-NI |
 | `src/sha256_arm.cc` | SHA-256 with the ARMv8 Cryptographic Extension |
 | `src/sha256_hwy.cc` | SHA-256 with Highway (vector schedule, scalar rounds) |
@@ -252,6 +262,7 @@ Platform notes:
 | `src/keccak_arm.cc` | Keccak-f[1600] with the ARMv8.2 SHA3 instructions |
 | `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |
 | `tools/hwysum.cc` | command line tool |
+| `tools/gen_sp800_185_vectors.py` | generates `tests/sp800_185_vectors.inc` with PyCryptodome |
 | `bench/hwysha_bench.cc` | benchmark against OpenSSL ([benchmarks.md](benchmarks.md)) |
 | `tests/` | doctest suite, NIST vectors in `tests/vectors/` |
 | `third_party/highway` | Google Highway 1.4.0 (git submodule) |

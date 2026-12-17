@@ -57,6 +57,9 @@ class HWYSHA_API KeccakSponge {
   void Absorb(const uint8_t* data, size_t size) noexcept;
   void Squeeze(uint8_t* out, size_t size) noexcept;
   void Wipe() noexcept;
+  /// Uses the active Keccak kernel from now on, as Init() does; for state
+  /// restored from a copy made earlier.
+  void UseActiveKernel() noexcept;
 
  private:
   void Pad() noexcept;
