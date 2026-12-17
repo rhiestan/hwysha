@@ -26,6 +26,22 @@
 
 namespace {
 
+// Longest SHAKE output -l accepts: 1 MiB, printed as 2 MiB of hex.
+constexpr size_t kMaxOutBits = 8 * 1024 * 1024;
+
+// Parses the argument of -l: decimal digits only, a positive multiple of 8,
+// at most kMaxOutBits. Returns 0 if it is not.
+size_t ParseOutBits(const char* text) {
+  size_t bits = 0;
+  if (*text == '\0') return 0;
+  for (const char* p = text; *p != '\0'; ++p) {
+    if (*p < '0' || *p > '9') return 0;
+    bits = bits * 10 + static_cast<size_t>(*p - '0');
+    if (bits > kMaxOutBits) return 0;  // also prevents overflow
+  }
+  return bits % 8 == 0 ? bits : 0;
+}
+
 std::string ToHex(const uint8_t* data, size_t size) {
   static const char kDigits[] = "0123456789abcdef";
   std::string out;
@@ -100,7 +116,8 @@ void PrintUsage() {
   for (const Algorithm& a : kAlgorithms) std::printf(" %s", a.name);
   std::printf(
       "\n                (default: sha256)\n"
-      "  -l BITS       output length for shake128/shake256 (multiple of 8)\n"
+      "  -l BITS       output length for shake128/shake256: a multiple of 8,\n"
+      "                at most 8388608 (1 MiB)\n"
       "  --info        show version and the code paths used on this CPU\n"
       "  --bench       measure the throughput of every code path on this CPU\n"
       "  -h, --help    show this help\n");
@@ -178,7 +195,7 @@ void PrintBench() {
 
 int main(int argc, char** argv) {
   const Algorithm* algorithm = &kAlgorithms[1];  // sha256
-  long bits = 0;
+  const char* bits_arg = nullptr;  // argument of -l
   std::vector<std::string> files;
 
   for (int i = 1; i < argc; ++i) {
@@ -203,7 +220,7 @@ int main(int argc, char** argv) {
         return 2;
       }
     } else if (arg == "-l" && i + 1 < argc) {
-      bits = std::strtol(argv[++i], nullptr, 10);
+      bits_arg = argv[++i];
     } else if (arg.size() > 1 && arg[0] == '-') {
       std::fprintf(stderr, "hwysum: invalid option '%s'\n", arg.c_str());
       PrintUsage();
@@ -214,14 +231,16 @@ int main(int argc, char** argv) {
   }
 
   size_t out_bits = algorithm->default_bits;
-  if (bits != 0) {
-    if (!algorithm->is_xof || bits < 0 || bits % 8 != 0) {
+  if (bits_arg != nullptr) {
+    const size_t bits = ParseOutBits(bits_arg);
+    if (!algorithm->is_xof || bits == 0) {
       std::fprintf(stderr,
                    "hwysum: -l requires shake128/shake256 and a positive "
-                   "multiple of 8\n");
+                   "multiple of 8, at most %zu\n",
+                   kMaxOutBits);
       return 2;
     }
-    out_bits = static_cast<size_t>(bits);
+    out_bits = bits;
   }
   if (files.empty()) files.push_back("-");
 
