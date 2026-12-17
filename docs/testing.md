@@ -13,6 +13,7 @@ The test suite uses [doctest](https://github.com/doctest/doctest)
 | `tests/long_message_test.cc` | the 1 GiB test vector (CTest `hwysha_tests_long`, label `slow`) |
 | `tests/package/` | an installed package can be found and used with CMake |
 | `fuzz/hash_fuzzer.cc` | differential fuzzer: against the scalar kernel and OpenSSL |
+| `fuzz/api_fuzzer.cc` | stateful fuzzer: sequences of API calls against a model |
 
 ## NIST CAVP test vectors
 
@@ -167,9 +168,14 @@ right there, e.g. the `Highway` SHA-256 kernel without SHA-NI; see
 
 ## Fuzzing
 
-`fuzz/hash_fuzzer.cc` is a [libFuzzer](https://llvm.org/docs/LibFuzzer.html)
-target. Hash functions have no parser to crash, so it is a *differential*
-fuzzer: each input chooses
+There are two [libFuzzer](https://llvm.org/docs/LibFuzzer.html) targets.
+Hash functions have no parser to crash, so both compare results with a
+reference instead, and both are built with AddressSanitizer and UBSan.
+
+### Differential fuzzer
+
+`fuzz/hash_fuzzer.cc` (`hwysha_fuzz`) hashes one message in one planned
+way. Each input chooses
 
 - the algorithm (all twelve), the kernel and the Highway target;
 - how the message is split into `Update()` calls (up to 16 chunks, sizes
@@ -185,21 +191,50 @@ algorithm, kernel, Highway target and both outputs. The fuzzer is built
 with AddressSanitizer and UBSan, and the message is copied into an
 allocation of exactly its size, so reads past its end are found too.
 
+### Stateful API fuzzer
+
+`fuzz/api_fuzzer.cc` (`hwysha_api_fuzz`) uses the API the way a program
+might. Each input chooses an algorithm and then up to 64 operations on
+three hasher objects:
+
+- `Update()` with bytes from the input (in an allocation of exactly their
+  size, misaligned), or with a generated run of up to 20000 bytes;
+- `Final()`, or for SHAKE `Squeeze()` of up to 1000 bytes;
+- `Reset()`, copy assignment (also to itself), and copy construction
+  followed by destroying the copy;
+- `SelectKernel()` with an available kernel or the automatic choice, and a
+  different Highway target, both in the middle of messages;
+- `SelectKernel()` with an arbitrary name from the input, which must
+  succeed exactly for `""` and the available kernels and otherwise leave
+  the kernel unchanged.
+
+Next to each object it keeps a model: the bytes absorbed since the last
+reset and, for SHAKE, how much output was read. Every output must equal the
+scalar kernel's one-shot result for the modelled message; at the end every
+object produces output once more. Calls the API forbids (`Update()` on a
+SHAKE object after `Squeeze()` without `Reset()`) are not made. To check it,
+`SelectKernel()` was changed to accept prefixes of kernel names; the fuzzer
+reported it within seconds.
+
+### Running the fuzzers
+
 Requires Clang on Linux or macOS (on Windows, ASan conflicts with the
 uninstrumented Highway library; without ASan it works):
 
 ```sh
 cmake --preset fuzz            # Clang, ASan + UBSan, HWYSHA_BUILD_FUZZERS=ON
-cmake --build --preset fuzz --target hwysha_fuzz
-mkdir -p corpus
+cmake --build --preset fuzz --target hwysha_fuzz hwysha_api_fuzz
+mkdir -p corpus api_corpus
 build/fuzz/bin/hwysha_fuzz corpus -max_total_time=300 -max_len=16384
+build/fuzz/bin/hwysha_api_fuzz api_corpus -max_total_time=300 -max_len=4096
 build/fuzz/bin/hwysha_fuzz crash-<hash>     # replay a failing input
 ```
 
-In CI (`.github/workflows/fuzz.yml`) it runs on x86-64 and ARM64: for
-60 seconds on every push and pull request, for an hour every week. The
-corpus is kept in the Actions cache between runs; a failing input is
-uploaded as artifact `fuzz-crash-<arch>`. To check that the fuzzer finds
-real bugs, a bug was planted in one Highway target of the SHA-256 kernel
-(wrong result for calls with three blocks, SSE2 only); it was reported
-within seconds.
+In CI (`.github/workflows/fuzz.yml`) both run on x86-64 and ARM64: for
+60 seconds on every push and pull request, for an hour every week. Each
+fuzzer's corpus is kept in the Actions cache between runs; a failing input
+is uploaded as artifact `fuzz-crash-<fuzzer>-<arch>` (`hash` or `api`).
+
+To check that the differential fuzzer finds real bugs, a bug was planted in
+one Highway target of the SHA-256 kernel (wrong result for calls with three
+blocks, SSE2 only); it was reported within seconds.

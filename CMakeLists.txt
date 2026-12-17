@@ -182,8 +182,8 @@ if(HWYSHA_BUILD_BENCHMARKS)
 endif()
 
 # ----------------------------------------------------------------- fuzzer
-# Differential fuzzer (fuzz/hash_fuzzer.cc); see docs/testing.md. Compares
-# with OpenSSL as well if its development files are installed.
+# Fuzzers; see docs/testing.md. The differential fuzzer (fuzz/hash_fuzzer.cc)
+# compares with OpenSSL as well if its development files are installed.
 if(HWYSHA_BUILD_FUZZERS)
   if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "HWYSHA_BUILD_FUZZERS requires Clang (libFuzzer)")
@@ -200,6 +200,13 @@ if(HWYSHA_BUILD_FUZZERS)
     message(STATUS "hwysha_fuzz: OpenSSL not found, comparing kernels only")
   endif()
   hwysha_set_warnings(hwysha_fuzz)
+
+  # Stateful fuzzer (fuzz/api_fuzzer.cc): sequences of API calls on several
+  # hasher objects, against a model.
+  add_executable(hwysha_api_fuzz fuzz/api_fuzzer.cc)
+  target_link_libraries(hwysha_api_fuzz PRIVATE hwysha::hwysha hwy::hwy)
+  target_link_options(hwysha_api_fuzz PRIVATE -fsanitize=fuzzer)
+  hwysha_set_warnings(hwysha_api_fuzz)
 endif()
 
 # ----------------------------------------------------------------- tests
