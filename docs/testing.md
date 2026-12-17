@@ -226,35 +226,45 @@ compared with a reference in the fuzzer that builds them from the public
 `CShake` and its own implementation of the SP 800-185 encodings, and
 `Kmac::Verify()` must accept the correct tag. To check this part, bytepad
 was changed to add a whole block of zeros when the key or string block is
-already full; a four-minute fuzzer run reported it for KMAC256. A difference aborts with the
-algorithm, kernel, Highway target and both outputs. The fuzzer is built
+already full; a four-minute fuzzer run reported it for KMAC256. A
+difference aborts with the algorithm, kernel, Highway target and both
+outputs. The fuzzer is built
 with AddressSanitizer and UBSan, and the message is copied into an
 allocation of exactly its size, so reads past its end are found too.
 
 ### Stateful API fuzzer
 
 `fuzz/api_fuzzer.cc` (`hwysha_api_fuzz`) uses the API the way a program
-might. Each input chooses an algorithm and then up to 64 operations on
-three hasher objects:
+might. Each input chooses one of the eighteen algorithms, three hasher
+objects (for cSHAKE, KMAC and TupleHash each with its own customization
+string, function name or key from the input, up to 300 bytes) and then up
+to 64 operations on them:
 
 - `Update()` with bytes from the input (in an allocation of exactly their
-  size, misaligned), or with a generated run of up to 20000 bytes;
-- `Final()`, or for SHAKE `Squeeze()` of up to 1000 bytes;
-- `Reset()`, copy assignment (also to itself), and copy construction
-  followed by destroying the copy;
+  size, misaligned), or with a generated run of up to 20000 bytes; for
+  TupleHash, `Add()` of one element;
+- `Final()` or `Squeeze()` of up to 1000 bytes; for KMAC also `Verify()`
+  with the right tag or one with a flipped bit, which must succeed exactly
+  for the right tag of at least 4 bytes;
+- `Reset()`, copy assignment (also to itself), copy construction followed
+  by destroying the copy, and replacing an object with a newly constructed
+  one (for KMAC with either constructor);
 - `SelectKernel()` with an available kernel or the automatic choice, and a
   different Highway target, both in the middle of messages;
 - `SelectKernel()` with an arbitrary name from the input, which must
   succeed exactly for `""` and the available kernels and otherwise leave
   the kernel unchanged.
 
-Next to each object it keeps a model: the bytes absorbed since the last
-reset and, for SHAKE, how much output was read. Every output must equal the
-scalar kernel's one-shot result for the modelled message; at the end every
-object produces output once more. Calls the API forbids (`Update()` on a
-SHAKE object after `Squeeze()` without `Reset()`) are not made. To check it,
-`SelectKernel()` was changed to accept prefixes of kernel names; the fuzzer
-reported it within seconds.
+Next to each object it keeps a model: its parameters, the bytes (or
+TupleHash elements) absorbed since the last reset and, for the XOFs, how
+much output was read. Every output must equal the scalar kernel's result
+for the modelled message, computed by a new object; at the end every
+object produces output once more. Calls the API forbids (`Update()`,
+`Add()`, `Final()` or `Verify()` after `Squeeze()` without `Reset()`) are
+not made. To check it, `SelectKernel()` was changed to accept prefixes of
+kernel names, and separately `Reset()` of KMAC and TupleHash was changed to
+keep the XOF flag (so a `Squeeze()` after it skips `right_encode(0)`); the
+fuzzer reported both, in its first run.
 
 ### Running the fuzzers
 
