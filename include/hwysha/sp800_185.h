@@ -204,7 +204,8 @@ class Kmac {
   /// Rate in bytes: 168 for KMAC128, 136 for KMAC256.
   static constexpr size_t kBlockSize = detail::Sp800185Rate(kSecurityBits);
 
-  /// @param key            The key K, `key_size` bytes.
+  /// @param key            The key K.
+  /// @param key_size       Size of the key in bytes; may be 0.
   /// @param customization  The customization string S; may be empty.
   Kmac(const void* key, size_t key_size,
        std::string_view customization = {}) noexcept {
