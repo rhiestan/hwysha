@@ -5,9 +5,12 @@
 - Correct implementations of FIPS 180-4 and FIPS 202, validated against the
   complete NIST CAVP byte-oriented vectors on every supported platform, and
   of SP 800-185 (cSHAKE, KMAC, TupleHash), validated against the NIST
-  samples and an independent implementation.
-- **Constant-time tag check.** `Kmac::Verify()` compares the whole tag
-  without early exit, and rejects tags shorter than 32 bits.
+  samples and an independent implementation, and of HMAC (FIPS 198-1) and
+  HKDF (RFC 5869), validated against the NIST CAVP HMAC vectors and the
+  RFC test cases.
+- **Constant-time tag check.** `Kmac::Verify()` and `Hmac::Verify()`
+  compare the whole tag without early exit, and reject tags shorter than
+  32 bits.
 - **No data-dependent branches or memory accesses.** SHA-2 and Keccak are
   built only from additions, rotations and bitwise logic on fixed indices,
   so the time per block does not depend on the data being hashed. (The
@@ -21,8 +24,8 @@
 - **Not a password hash.** SHA-2 and SHA-3 are fast on purpose. For
   passwords use Argon2id, scrypt or bcrypt.
 - **Plain hashes are not MACs.** `SHA-256(key || message)` is vulnerable
-  to length-extension attacks for SHA-2 (not for SHA-3). Use KMAC
-  (included) or HMAC (RFC 2104; hwysha does not include HMAC yet).
+  to length-extension attacks for SHA-2 (not for SHA-3). Use HMAC or
+  KMAC.
 - **No protection against physical side channels** (power analysis,
   fault injection).
 - **Stack residue.** The kernels' message schedule (`W[]`) lives on the stack
@@ -37,7 +40,8 @@
 | 64-bit CPUs without SHA-NI, longer digest | SHA-512 or SHA-512/256 |
 | Immunity to length extension | SHA-512/256, SHA3-256 |
 | Variable-length output, key derivation from a seed | SHAKE256, or cSHAKE256 with a customization string per use |
-| Message authentication code, keyed PRF | KMAC256 (key of at least 32 bytes) |
+| Message authentication code, keyed PRF | HMAC-SHA-256 for interoperability (TLS, JWT, ...), else KMAC256; keys of at least 32 bytes |
+| Key derivation from a shared secret | HKDF-SHA-256 (RFC 5869), or KMAC256 as a PRF |
 | Hash of several fields or a transcript | TupleHash256 |
 
 SHA-224 and SHA3-224 provide only 112 bits of collision resistance.

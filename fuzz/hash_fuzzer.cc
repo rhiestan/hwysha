@@ -5,13 +5,14 @@
 //
 // The fuzzer input chooses an algorithm, a kernel, a Highway target, how the
 // message is split into Update() calls, where the hasher is copied, how
-// SHAKE output is squeezed, and the message itself; for cSHAKE, KMAC and
-// TupleHash also the customization string, function name, key and output
-// mode. The result must equal
+// SHAKE output is squeezed, and the message itself; for cSHAKE, KMAC,
+// TupleHash, HMAC and HKDF also the customization string, function name,
+// key and output mode (HKDF: salt and info). The result must equal
 //   1. the one-shot hash computed with the scalar reference kernel,
 //   2. for KMAC and TupleHash, a reference built here from the public cSHAKE
 //      and the encodings of SP 800-185, written independently of the
-//      library's, and
+//      library's; for HMAC and HKDF one built from the public hashers and
+//      the formulas of RFC 2104 and RFC 5869, and
 //   3. if built with OpenSSL (HWYSHA_FUZZ_WITH_OPENSSL), OpenSSL's result,
 //      an independent implementation (KMAC needs OpenSSL 3).
 // Any difference aborts with a description, which libFuzzer reports as a
@@ -35,6 +36,8 @@
 
 #if HWYSHA_FUZZ_WITH_OPENSSL
 #include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/kdf.h>
 #include <openssl/opensslv.h>
 #if OPENSSL_VERSION_NUMBER >= 0x30000000L
 #include <openssl/core_names.h>
@@ -54,11 +57,11 @@ struct Plan {
   size_t copy_after = 0;         // continue with a copy after this many chunks
   std::vector<size_t> squeezes;  // SHAKE: sizes of the Squeeze() calls
   size_t offset = 0;             // misalignment of the message in memory
-  // cSHAKE, KMAC and TupleHash only:
+  // cSHAKE, KMAC, TupleHash, HMAC and HKDF only:
   bool xof = false;    // KMACXOF / TupleHashXOF instead of a fixed length
-  std::string custom;  // customization string S
-  std::string name;    // cSHAKE function name N
-  std::string key;     // KMAC key
+  std::string custom;  // customization string S; HKDF salt
+  std::string name;    // cSHAKE function name N; HKDF info
+  std::string key;     // KMAC and HMAC key
 };
 
 Plan ReadPlan(FuzzedDataProvider& in) {
@@ -449,6 +452,163 @@ void CheckTupleHash(const char* name, const void* (*)(), const Selection& sel,
          ReferenceTupleHash<kBits>(plan, elements, out_size), expected);
 }
 
+// ---------------------------------------------------------------- HMAC, HKDF
+
+// HMAC as RFC 2104 defines it, from the public hasher.
+template <class Hasher>
+Bytes ReferenceHmac(const std::string& key, const uint8_t* msg, size_t size) {
+  Bytes k0(Data(key), Data(key) + key.size());
+  if (k0.size() > Hasher::kBlockSize) {
+    const auto d = Hasher::Hash(k0.data(), k0.size());
+    k0.assign(d.begin(), d.end());
+  }
+  k0.resize(Hasher::kBlockSize, 0);
+  Bytes ipad = k0, opad = k0;
+  for (uint8_t& b : ipad) b ^= 0x36;
+  for (uint8_t& b : opad) b ^= 0x5c;
+  Hasher inner;
+  inner.Update(ipad.data(), ipad.size()).Update(msg, size);
+  const auto inner_hash = inner.Final();
+  Hasher outer;
+  outer.Update(opad.data(), opad.size())
+      .Update(inner_hash.data(), inner_hash.size());
+  const auto tag = outer.Final();
+  return Bytes(tag.begin(), tag.end());
+}
+
+template <class Hasher>
+void CheckHmac(const char* name, const void* (*openssl_md)(),
+               const Selection& sel, const Plan& plan, const uint8_t* msg,
+               size_t size) {
+  (void)openssl_md;
+  using Mac = hwysha::Hmac<Hasher>;
+  auto to_bytes = [](const typename Mac::Tag& t) {
+    return Bytes(t.begin(), t.end());
+  };
+  const Bytes expected = WithScalar(sel.family, sel.kernel, [&] {
+    return to_bytes(Mac::Mac(plan.key.data(), plan.key.size(), msg, size));
+  });
+
+  Mac mac = AbsorbPlanned(Mac(plan.key), plan, msg, size);
+  Expect(name, "streaming", expected, to_bytes(mac.Final()));
+  // Final() returned to the keyed state.
+  mac.Update(msg, size);
+  if (!mac.Verify(expected.data(), expected.size())) {
+    Fail(name, "Verify() rejected the right tag", expected, expected);
+  }
+  Expect(name, "RFC 2104 reference",
+         ReferenceHmac<Hasher>(plan.key, msg, size), expected);
+
+#if HWYSHA_FUZZ_WITH_OPENSSL
+  Bytes theirs(Mac::kTagSize);
+  unsigned int written = 0;
+  if (HMAC(static_cast<const EVP_MD*>(openssl_md()), Data(plan.key),
+           static_cast<int>(plan.key.size()), msg, size, theirs.data(),
+           &written) == nullptr ||
+      written != Mac::kTagSize) {
+    std::fprintf(stderr, "hwysha_fuzz: OpenSSL HMAC failed\n");
+    std::abort();
+  }
+  Expect(name, "OpenSSL", theirs, expected);
+#endif
+}
+
+// HKDF as RFC 5869 defines it, from the public HMAC (checked above).
+template <class Hasher>
+Bytes ReferenceHkdf(const std::string& salt, const uint8_t* ikm,
+                    size_t ikm_size, const std::string& info,
+                    size_t out_size) {
+  using Mac = hwysha::Hmac<Hasher>;
+  const Bytes zeros(Mac::kTagSize, 0);
+  const auto prk =
+      salt.empty() ? Mac::Mac(zeros.data(), zeros.size(), ikm, ikm_size)
+                   : Mac::Mac(salt.data(), salt.size(), ikm, ikm_size);
+  Bytes okm, t;
+  for (uint8_t i = 1; okm.size() < out_size; ++i) {
+    Bytes input = t;
+    input.insert(input.end(), info.begin(), info.end());
+    input.push_back(i);
+    const auto block =
+        Mac::Mac(prk.data(), prk.size(), input.data(), input.size());
+    t.assign(block.begin(), block.end());
+    okm.insert(okm.end(), t.begin(), t.end());
+  }
+  okm.resize(out_size);
+  return okm;
+}
+
+#if HWYSHA_FUZZ_WITH_OPENSSL
+Bytes OpenSslHkdf(const EVP_MD* md, const Plan& plan, const uint8_t* ikm,
+                  size_t ikm_size, size_t out_size) {
+  Bytes out(out_size);
+  size_t written = out_size;
+  EVP_PKEY_CTX* ctx = EVP_PKEY_CTX_new_id(EVP_PKEY_HKDF, nullptr);
+  const bool ok =
+      ctx != nullptr && EVP_PKEY_derive_init(ctx) == 1 &&
+      EVP_PKEY_CTX_set_hkdf_md(ctx, md) == 1 &&
+      EVP_PKEY_CTX_set1_hkdf_salt(
+          ctx, Data(plan.custom), static_cast<int>(plan.custom.size())) == 1 &&
+      EVP_PKEY_CTX_set1_hkdf_key(ctx, ikm, static_cast<int>(ikm_size)) == 1 &&
+      EVP_PKEY_CTX_add1_hkdf_info(ctx, Data(plan.name),
+                                  static_cast<int>(plan.name.size())) == 1 &&
+      EVP_PKEY_derive(ctx, out.data(), &written) == 1 && written == out_size;
+  EVP_PKEY_CTX_free(ctx);
+  if (!ok) {
+    std::fprintf(stderr, "hwysha_fuzz: OpenSSL HKDF failed\n");
+    std::abort();
+  }
+  return out;
+}
+#endif
+
+template <class Hasher>
+void CheckHkdf(const char* name, const void* (*openssl_md)(),
+               const Selection& sel, const Plan& plan, const uint8_t* msg,
+               size_t size) {
+  (void)openssl_md;
+  using Kdf = hwysha::Hkdf<Hasher>;
+  const size_t out_size = TotalSqueezed(plan);  // at most 3200 bytes
+  const Bytes expected = WithScalar(sel.family, sel.kernel, [&] {
+    Bytes out(out_size);
+    if (!Kdf::DeriveKey(plan.custom, std::string_view(
+                            reinterpret_cast<const char*>(msg), size),
+                        plan.name, out.data(), out.size())) {
+      Fail(name, "DeriveKey() refused a valid length", Bytes(), Bytes());
+    }
+    return out;
+  });
+
+  // Extract, then Expand in two calls of different lengths: the shorter
+  // output must be a prefix of the longer.
+  const auto prk = Kdf::Extract(Data(plan.custom), plan.custom.size(), msg,
+                                size);
+  Bytes okm(out_size);
+  const size_t part = plan.squeezes[0] < out_size ? plan.squeezes[0] : out_size;
+  Bytes prefix(part);
+  if (!Kdf::Expand(prk.data(), prk.size(), Data(plan.name), plan.name.size(),
+                   okm.data(), okm.size()) ||
+      !Kdf::Expand(prk, plan.name, prefix.data(), prefix.size())) {
+    Fail(name, "Expand() refused a valid length", Bytes(), Bytes());
+  }
+  Expect(name, "Extract() and Expand()", expected, okm);
+  Expect(name, "shorter Expand()",
+         Bytes(expected.begin(), expected.begin() + static_cast<ptrdiff_t>(part)),
+         prefix);
+  Expect(name, "RFC 5869 reference",
+         ReferenceHkdf<Hasher>(plan.custom, msg, size, plan.name, out_size),
+         expected);
+
+#if HWYSHA_FUZZ_WITH_OPENSSL
+  // OpenSSL refuses an empty key (IKM) and empty output.
+  if (size != 0 && out_size != 0) {
+    Expect(name, "OpenSSL",
+           OpenSslHkdf(static_cast<const EVP_MD*>(openssl_md()), plan, msg,
+                       size, out_size),
+           expected);
+  }
+#endif
+}
+
 #if HWYSHA_FUZZ_WITH_OPENSSL
 #define HWYSHA_MD(fn) [] { return static_cast<const void*>(fn()); }
 #else
@@ -461,7 +621,7 @@ struct Algorithm {
   void (*check)(const char*, const void* (*)(), const Selection&,
                 const Plan&, const uint8_t*, size_t);
   const void* (*openssl_md)();
-  bool sp800_185 = false;  // reads S, N, key and the output mode
+  bool params = false;  // reads S, N, key and the output mode
 };
 
 const Algorithm kAlgorithms[] = {
@@ -497,6 +657,30 @@ const Algorithm kAlgorithms[] = {
      true},
     {"TupleHash256", hwysha::Kernel::kKeccak, &CheckTupleHash<256>, nullptr,
      true},
+#define HWYSHA_KEYED(prefix, check)                                          \
+  {prefix "SHA-224", hwysha::Kernel::kSha256, &check<hwysha::Sha224>,        \
+   HWYSHA_MD(EVP_sha224), true},                                             \
+  {prefix "SHA-256", hwysha::Kernel::kSha256, &check<hwysha::Sha256>,        \
+   HWYSHA_MD(EVP_sha256), true},                                             \
+  {prefix "SHA-384", hwysha::Kernel::kSha512, &check<hwysha::Sha384>,        \
+   HWYSHA_MD(EVP_sha384), true},                                             \
+  {prefix "SHA-512", hwysha::Kernel::kSha512, &check<hwysha::Sha512>,        \
+   HWYSHA_MD(EVP_sha512), true},                                             \
+  {prefix "SHA-512/224", hwysha::Kernel::kSha512,                            \
+   &check<hwysha::Sha512_224>, HWYSHA_MD(EVP_sha512_224), true},             \
+  {prefix "SHA-512/256", hwysha::Kernel::kSha512,                            \
+   &check<hwysha::Sha512_256>, HWYSHA_MD(EVP_sha512_256), true},             \
+  {prefix "SHA3-224", hwysha::Kernel::kKeccak, &check<hwysha::Sha3_224>,     \
+   HWYSHA_MD(EVP_sha3_224), true},                                           \
+  {prefix "SHA3-256", hwysha::Kernel::kKeccak, &check<hwysha::Sha3_256>,     \
+   HWYSHA_MD(EVP_sha3_256), true},                                           \
+  {prefix "SHA3-384", hwysha::Kernel::kKeccak, &check<hwysha::Sha3_384>,     \
+   HWYSHA_MD(EVP_sha3_384), true},                                           \
+  {prefix "SHA3-512", hwysha::Kernel::kKeccak, &check<hwysha::Sha3_512>,     \
+   HWYSHA_MD(EVP_sha3_512), true}
+    HWYSHA_KEYED("HMAC-", CheckHmac),
+    HWYSHA_KEYED("HKDF-", CheckHkdf),
+#undef HWYSHA_KEYED
 };
 constexpr size_t kNumAlgorithms = sizeof(kAlgorithms) / sizeof(kAlgorithms[0]);
 
@@ -529,7 +713,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size) {
   const int64_t target =
       targets[in.ConsumeIntegralInRange<size_t>(0, targets.size() - 1)];
   Plan plan = ReadPlan(in);
-  if (algo.sp800_185) {
+  if (algo.params) {
     // Lengths around OpenSSL's limits (512 bytes) and several blocks.
     plan.xof = in.ConsumeBool();
     plan.custom = in.ConsumeRandomLengthString(600);

@@ -6,6 +6,7 @@ hwysha has four layers. Each layer only knows the one below it.
   ┌──────────────────────────────────────────────────────────────┐
   │ Public API      FixedHasher<Engine, N>, Shake<bits>,         │  include/hwysha/hasher.h
   │                 CShake, Kmac, TupleHash <bits>               │  include/hwysha/sp800_185.h
+  │                 Hmac, Hkdf <Hasher> (on the hashers above)   │  include/hwysha/hmac.h
   │                 aliases Sha256, Sha3_512, Shake128, ...      │  include/hwysha/sha2.h, sha3.h
   ├──────────────────────────────────────────────────────────────┤
   │ Engines         Sha256Engine, Sha512Engine, KeccakSponge,    │  src/sha256.cc, sha512.cc, sha3.cc
@@ -42,6 +43,14 @@ and adds the encodings of SP 800-185 (left_encode, right_encode,
 encode_string, bytepad). After the customization string, and for KMAC the
 key, have been absorbed, it saves a copy of the sponge, so `Reset()` and
 `Final()` return to that point without processing them again.
+
+HMAC and HKDF (`hmac.h`) are header-only templates over any fixed-size
+hasher, so they need no engine of their own. `Hmac<Hasher>` keeps two
+hashers that have absorbed the padded key XOR ipad and XOR opad, and a
+third for the message; `Reset()` and `Final()` copy the first back. Only
+two helpers live in the library (`src/hmac.cc`): wiping a buffer, and
+comparing tags in constant time, out of the compiler's sight at the call
+site.
 
 ## Engines
 
@@ -252,6 +261,7 @@ Platform notes:
 | `src/cpu_features.h`, `.cc` | detection of the SHA instruction set extensions |
 | `src/sha256.cc`, `src/sha512.cc`, `src/sha3.cc` | engines and scalar kernels |
 | `src/sp800_185.cc` | cSHAKE, KMAC and TupleHash on the Keccak sponge |
+| `src/hmac.cc` | the wipe and constant-time comparison used by `hmac.h` |
 | `src/sha256_x86.cc` | SHA-256 with SHA-NI |
 | `src/sha256_arm.cc` | SHA-256 with the ARMv8 Cryptographic Extension |
 | `src/sha256_hwy.cc` | SHA-256 with Highway (vector schedule, scalar rounds) |
@@ -263,6 +273,7 @@ Platform notes:
 | `src/dispatch.cc` | kernel registry and selection, `KernelName()`, `AvailableKernels()`, `SelectKernel()`, `HighwayTargets()` |
 | `tools/hwysum.cc` | command line tool |
 | `tools/gen_sp800_185_vectors.py` | generates `tests/sp800_185_vectors.inc` with PyCryptodome |
+| `tools/gen_hmac_vectors.py` | generates `tests/hmac_vectors.inc` with Python's `hmac` and `hashlib` |
 | `bench/hwysha_bench.cc` | benchmark against OpenSSL ([benchmarks.md](benchmarks.md)) |
 | `tests/` | doctest suite, NIST vectors in `tests/vectors/` |
 | `third_party/highway` | Google Highway 1.4.0 (git submodule) |

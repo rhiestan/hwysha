@@ -1,7 +1,7 @@
 # API reference
 
 Include `hwysha/hwysha.h` for everything, or `hwysha/sha2.h`,
-`hwysha/sha3.h` or `hwysha/sp800_185.h` for one family. All names are in
+`hwysha/sha3.h`, `hwysha/sp800_185.h` or `hwysha/hmac.h` for one family. All names are in
 namespace `hwysha`.
 
 ## Fixed-size hash functions
@@ -200,6 +200,101 @@ TupleHash hashes a sequence of strings so that the boundaries count:
 Use it instead of hashing a concatenation, e.g. for protocol transcripts
 or for several fields of a record. Each `Add()` call is one element;
 `Final()` and `Squeeze()` work as for KMAC.
+
+## HMAC and HKDF (`hwysha/hmac.h`)
+
+Header-only templates over any fixed-size hasher above, so they run on the
+same kernels. For SHA-3, the HMAC block size is the rate.
+
+### HMAC
+
+```cpp
+template <class Hasher>
+class Hmac {
+ public:
+  static constexpr size_t kTagSize;      // Hasher::kDigestSize
+  static constexpr size_t kBlockSize;    // Hasher::kBlockSize
+  static constexpr size_t kMinTagSize;   // 4: shortest tag Verify() accepts
+  using Tag = std::array<uint8_t, kTagSize>;
+
+  Hmac(const void* key, size_t key_size);
+  explicit Hmac(std::string_view key);
+
+  Hmac& Update(const void* data, size_t size);
+  Hmac& Update(std::string_view bytes);
+  void  Final(uint8_t* out);                         // kTagSize bytes; then Reset()
+  Tag   Final();
+  bool  Verify(const uint8_t* tag, size_t tag_size); // constant time; then Reset()
+  bool  Verify(const Tag& tag);
+  void  Reset();                                     // same key, new message
+
+  static Tag Mac(const void* key, size_t key_size, const void* data, size_t size);
+  static Tag Mac(std::string_view key, std::string_view data);
+};
+using HmacSha256 = Hmac<Sha256>;   // also HmacSha224, HmacSha384, HmacSha512,
+                                   // HmacSha512_224, HmacSha512_256,
+                                   // HmacSha3_224 ... HmacSha3_512
+```
+
+```cpp
+hwysha::HmacSha256 mac(key, key_len);
+mac.Update(header, header_len).Update(body, body_len);
+hwysha::HmacSha256::Tag tag = mac.Final();
+
+hwysha::HmacSha256 check(key, key_len);
+check.Update(message, message_len);
+bool ok = check.Verify(tag);
+```
+
+- Keys longer than the block size are hashed first; shorter keys are
+  padded with zeros (FIPS 198-1). The key should have at least as many bits
+  as the security strength wanted.
+- The object keeps the hash states after the padded key, so `Final()`,
+  `Verify()` and `Reset()` do not process the key again; copies carry the
+  key, and the destructor wipes it. For the same reason an `Hmac` object
+  keeps the kernels that were active when it was constructed.
+- `Verify(tag, tag_size)` checks a tag truncated to `tag_size` bytes, which
+  must be between 4 and `kTagSize`; other sizes return false. Take the size
+  from the protocol, never from the message, or a forger picks the shortest.
+
+### HKDF
+
+```cpp
+template <class Hasher>
+class Hkdf {   // static functions only
+ public:
+  static constexpr size_t kHashSize;        // HashLen
+  static constexpr size_t kMaxOutputSize;   // 255 * HashLen
+  using Prk = std::array<uint8_t, kHashSize>;
+  using Mac = Hmac<Hasher>;
+
+  static Prk  Extract(const void* salt, size_t salt_size,
+                      const void* ikm, size_t ikm_size);
+  static Prk  Extract(std::string_view salt, std::string_view ikm);
+  static bool Expand(const void* prk, size_t prk_size,
+                     const void* info, size_t info_size,
+                     uint8_t* out, size_t out_size);
+  static bool Expand(const Prk& prk, std::string_view info,
+                     uint8_t* out, size_t out_size);
+  static bool DeriveKey(const void* salt, size_t salt_size,
+                        const void* ikm, size_t ikm_size,
+                        const void* info, size_t info_size,
+                        uint8_t* out, size_t out_size);   // Extract + Expand
+  static bool DeriveKey(std::string_view salt, std::string_view ikm,
+                        std::string_view info, uint8_t* out, size_t out_size);
+};
+using HkdfSha256 = Hkdf<Sha256>;   // and the same set as for HMAC
+```
+
+```cpp
+auto prk = hwysha::HkdfSha256::Extract(salt, shared_secret);
+hwysha::HkdfSha256::Expand(prk, "client key", client_key, 32);
+hwysha::HkdfSha256::Expand(prk, "server key", server_key, 32);
+```
+
+`Expand()` and `DeriveKey()` return false, and write nothing, for more than
+`kMaxOutputSize` bytes. An empty salt is equivalent to `kHashSize` zero
+bytes, as RFC 5869 specifies.
 
 ## Runtime information (`hwysha/info.h`)
 

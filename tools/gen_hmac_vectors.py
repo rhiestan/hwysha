@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+# Copyright 2026 The hwysha Authors
+# SPDX-License-Identifier: Apache-2.0
+
+"""Generates tests/hmac_vectors.inc with Python's hmac and hashlib.
+
+hashlib uses OpenSSL, an implementation of the hash functions independent
+of hwysha; hmac implements RFC 2104 on top of it. HKDF (RFC 5869) is built
+here from hmac, as the RFC defines it.
+
+The vectors complement the NIST CAVP file tests/vectors/hmac/HMAC.rsp,
+which has SHA-224 ... SHA-512 only: they cover SHA-512/224, SHA-512/256 and
+SHA-3, the RFC 4231 and RFC 5869 test cases, and keys and messages around
+the block size of each hash. Before writing anything, the script checks
+its results against values published in RFC 4231 and RFC 5869.
+
+Usage: python3 tools/gen_hmac_vectors.py > tests/hmac_vectors.inc
+"""
+
+import hashlib
+import hmac
+
+# hwysha name -> (hashlib name, block size in bytes)
+HASHES = {
+    "SHA-224": ("sha224", 64),
+    "SHA-256": ("sha256", 64),
+    "SHA-384": ("sha384", 128),
+    "SHA-512": ("sha512", 128),
+    "SHA-512/224": ("sha512_224", 128),
+    "SHA-512/256": ("sha512_256", 128),
+    "SHA3-224": ("sha3_224", 144),
+    "SHA3-256": ("sha3_256", 136),
+    "SHA3-384": ("sha3_384", 104),
+    "SHA3-512": ("sha3_512", 72),
+}
+
+
+def seq(n, start):
+    return bytes((start + i) % 256 for i in range(n))
+
+
+def mac(name, key, msg):
+    return hmac.new(key, msg, HASHES[name][0]).digest()
+
+
+def hkdf(name, salt, ikm, info, length):
+    algo = HASHES[name][0]
+    size = hashlib.new(algo).digest_size
+    prk = hmac.new(salt if salt else bytes(size), ikm, algo).digest()
+    okm, t = b"", b""
+    for i in range(1, -(-length // size) + 1):
+        t = hmac.new(prk, t + info + bytes([i]), algo).digest()
+        okm += t
+    return prk, okm[:length]
+
+
+# RFC 4231, section 4: test cases 1-7 (key, data, truncate to bytes).
+RFC4231 = [
+    (b"\x0b" * 20, b"Hi There", None),
+    (b"Jefe", b"what do ya want for nothing?", None),
+    (b"\xaa" * 20, b"\xdd" * 50, None),
+    (seq(25, 1), b"\xcd" * 50, None),
+    (b"\x0c" * 20, b"Test With Truncation", 16),
+    (b"\xaa" * 131,
+     b"Test Using Larger Than Block-Size Key - Hash Key First", None),
+    (b"\xaa" * 131,
+     b"This is a test using a larger than block-size key and a larger "
+     b"than block-size data. The key needs to be hashed before being "
+     b"used by the HMAC algorithm.", None),
+]
+
+# RFC 5869, appendix A: test cases 1-3, the ones with SHA-256.
+RFC5869 = [
+    (b"\x0b" * 22, seq(13, 0x00), seq(10, 0xf0), 42),
+    (seq(80, 0x00), seq(80, 0x60), seq(80, 0xb0), 82),
+    (b"\x0b" * 22, b"", b"", 42),
+]
+
+
+def self_check():
+    """Values published in the RFCs, so a broken Python would show."""
+    assert mac("SHA-256", *RFC4231[1][:2]).hex() == (
+        "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843")
+    assert mac("SHA-512", *RFC4231[0][:2]).hex() == (
+        "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cde"
+        "daa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
+    ikm, salt, info, length = RFC5869[0]
+    prk, okm = hkdf("SHA-256", salt, ikm, info, length)
+    assert prk.hex() == (
+        "077709362c2e32df0ddc3f0dc47bba6390b6c73bb50f9c3122ec844ad7c2b3e5")
+    assert okm.hex() == (
+        "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf"
+        "34007208d5b887185865")
+
+
+def hmac_vectors():
+    out = []
+    for name in HASHES:
+        for i, (key, msg, trunc) in enumerate(RFC4231):
+            tag = mac(name, key, msg)
+            if trunc:
+                tag = tag[:trunc]
+            out.append((f"RFC 4231 test case {i + 1}", name, key, msg, tag))
+    for name, (_, block) in HASHES.items():
+        cases = [
+            ("empty key and message", 0, 0),
+            ("key of B-1 bytes", block - 1, 1),
+            ("key of B bytes: not hashed", block, block),
+            ("key of B+1 bytes: hashed", block + 1, block - 1),
+            ("long key and message", 2 * block + 3, 3 * block + 5),
+        ]
+        for comment, key_len, msg_len in cases:
+            key, msg = seq(key_len, 0x40), seq(msg_len, 0)
+            out.append((comment, name, key, msg, mac(name, key, msg)))
+    return out
+
+
+def hkdf_vectors():
+    out = []
+    for i, (ikm, salt, info, length) in enumerate(RFC5869):
+        out.append((f"RFC 5869 test case {i + 1}", "SHA-256", ikm, salt, info,
+                    length))
+    for name in HASHES:
+        size = hashlib.new(HASHES[name][0]).digest_size
+        out.append(("RFC 5869 test case 1 inputs", name, *RFC5869[0]))
+        out.append(("no salt, no info, one block", name, seq(22, 0x0b), b"",
+                    b"", size))
+        out.append(("long inputs, output of 3 blocks and 1 byte", name,
+                    seq(200, 0), seq(150, 0x60), seq(100, 0xb0),
+                    3 * size + 1))
+    return [(c, n, ikm, salt, info, length, *hkdf(n, salt, ikm, info, length))
+            for c, n, ikm, salt, info, length in out]
+
+
+def main():
+    self_check()
+    print("// Generated by tools/gen_hmac_vectors.py with Python's hmac and")
+    print("// hashlib; do not edit.")
+    print()
+    print("// {comment, hash, key, message, tag (possibly truncated)}")
+    print("const HmacVector kHmacVectors[] = {")
+    for comment, name, key, msg, tag in hmac_vectors():
+        print(f'    {{"{comment}", "{name}", "{key.hex()}",')
+        print(f'     "{msg.hex()}",')
+        print(f'     "{tag.hex()}"}},')
+    print("};")
+    print()
+    print("// {comment, hash, IKM, salt, info, L, PRK, OKM}")
+    print("const HkdfVector kHkdfVectors[] = {")
+    for comment, name, ikm, salt, info, length, prk, okm in hkdf_vectors():
+        print(f'    {{"{comment}", "{name}", "{ikm.hex()}",')
+        print(f'     "{salt.hex()}", "{info.hex()}", {length},')
+        print(f'     "{prk.hex()}",')
+        print(f'     "{okm.hex()}"}},')
+    print("};")
+
+
+if __name__ == "__main__":
+    main()

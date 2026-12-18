@@ -8,6 +8,7 @@ The test suite uses [doctest](https://github.com/doctest/doctest)
 | `tests/nist_sha2_test.cc` | SHA-224/256/384/512/512-224/512-256 against NIST CAVP |
 | `tests/nist_sha3_test.cc` | SHA3-224/256/384/512 and SHAKE128/256 against NIST CAVP |
 | `tests/sp800_185_test.cc` | cSHAKE, KMAC, TupleHash: NIST samples, independent vectors, API |
+| `tests/hmac_test.cc` | HMAC and HKDF: NIST CAVP, RFC 4231, RFC 5869, independent vectors, API |
 | `tests/api_test.cc` | streaming, reuse, copies, incremental squeeze, runtime info |
 | `tests/kernel_test.cc` | kernel registry; every kernel against the scalar reference |
 | `tests/thread_test.cc` | concurrent hashing while `SelectKernel()` switches kernels (ThreadSanitizer in CI) |
@@ -98,6 +99,33 @@ PyCryptodome's KMAC and TupleHash where both apply.
 Highway target, streaming in chunks and squeezing in pieces, and tests
 the API: `Reset()`, copies, `Verify()`, and that the key, S, the output
 length and the mode all change the result.
+
+## HMAC and HKDF vectors
+
+`tests/vectors/hmac/HMAC.rsp` is the NIST CAVP HMAC file (1275 vectors
+for SHA-224, SHA-256, SHA-384 and SHA-512, many with truncated tags); its
+SHA-1 section is removed, since hwysha has no SHA-1. Each vector is
+checked one-shot, streaming with a copy halfway, and with `Verify()` for
+the right and a corrupted tag, with every kernel and Highway target.
+
+The CAVP file has no SHA-512/224, SHA-512/256 or SHA-3, and NIST has no
+HKDF vectors. `tests/hmac_vectors.inc` fills these gaps: the seven RFC 4231
+test cases for every hash, keys and messages around the block size (empty,
+B-1, B, B+1 and several blocks; a key over B bytes is hashed first), the
+three SHA-256 test cases of RFC 5869, and further HKDF vectors for every
+hash (no salt and info, output of several blocks plus one byte). It is
+generated with Python's `hmac` and `hashlib`, which uses OpenSSL; the
+script checks its results against values published in the RFCs first:
+
+```sh
+python3 tools/gen_hmac_vectors.py > tests/hmac_vectors.inc
+```
+
+`tests/hmac_test.cc` also tests the API: `Final()`, `Verify()` and
+`Reset()` keep the key, copies are independent, `Verify()` rejects every
+flipped bit and tags under 4 or over `kTagSize` bytes, keys are padded and
+hashed as FIPS 198-1 specifies, HKDF output up to 255 blocks (the last one
+recomputed from the one before), the limit, and the empty salt.
 
 ## API tests
 
@@ -206,7 +234,7 @@ reference instead, and both are built with AddressSanitizer and UBSan.
 `fuzz/hash_fuzzer.cc` (`hwysha_fuzz`) hashes one message in one planned
 way. Each input chooses
 
-- the algorithm (all eighteen), the kernel and the Highway target;
+- the algorithm (all thirty-eight), the kernel and the Highway target;
 - how the message is split into `Update()` calls (up to 16 chunks, sizes
   around and far beyond block boundaries), and after which chunk the
   hasher is copied and the copy continued;
@@ -215,7 +243,10 @@ way. Each input chooses
   length);
 - for cSHAKE, KMAC and TupleHash, the customization string (up to 600
   bytes), the function name, the key, and fixed-length or XOF output.
-  TupleHash uses the chunks as the tuple's elements;
+  TupleHash uses the chunks as the tuple's elements. HMAC uses the key,
+  HKDF the customization string as salt, the function name as info, the
+  message as input keying material and the sum of the squeeze sizes as
+  output length;
 - the misalignment of the message, and the message itself.
 
 The result must equal the one-shot hash with the scalar kernel, a reused
@@ -224,7 +255,12 @@ files were found at configure time; KMAC needs OpenSSL 3 and is compared
 for the keys and strings OpenSSL accepts). KMAC and TupleHash are also
 compared with a reference in the fuzzer that builds them from the public
 `CShake` and its own implementation of the SP 800-185 encodings, and
-`Kmac::Verify()` must accept the correct tag. To check this part, bytepad
+`Kmac::Verify()` must accept the correct tag. HMAC and HKDF are compared
+with a reference built from the public hashers and the formulas of RFC 2104
+and RFC 5869, and with OpenSSL's `HMAC()` and HKDF; HKDF output is also
+computed in two steps, with a shorter `Expand()` that must give a prefix.
+To check the HKDF part, `Expand()` was changed to leave T(1) out of T(2);
+the fuzzer reported it at once. To check the SP 800-185 part, bytepad
 was changed to add a whole block of zeros when the key or string block is
 already full; a four-minute fuzzer run reported it for KMAC256. A
 difference aborts with the algorithm, kernel, Highway target and both
@@ -235,20 +271,22 @@ allocation of exactly its size, so reads past its end are found too.
 ### Stateful API fuzzer
 
 `fuzz/api_fuzzer.cc` (`hwysha_api_fuzz`) uses the API the way a program
-might. Each input chooses one of the eighteen algorithms, three hasher
-objects (for cSHAKE, KMAC and TupleHash each with its own customization
-string, function name or key from the input, up to 300 bytes) and then up
-to 64 operations on them:
+might. Each input chooses one of the twenty-eight algorithms, three hasher
+objects (for cSHAKE, KMAC, TupleHash and HMAC each with its own
+customization string, function name or key from the input, up to 300
+bytes) and then up to 64 operations on them:
 
 - `Update()` with bytes from the input (in an allocation of exactly their
   size, misaligned), or with a generated run of up to 20000 bytes; for
   TupleHash, `Add()` of one element;
 - `Final()` or `Squeeze()` of up to 1000 bytes; for KMAC also `Verify()`
   with the right tag or one with a flipped bit, which must succeed exactly
-  for the right tag of at least 4 bytes;
+  for the right tag of at least 4 bytes; for HMAC both forms of `Final()`
+  and `Verify()` with tags of 0 to `kTagSize` + 1 bytes, which must succeed
+  exactly for the right tag of 4 to `kTagSize` bytes;
 - `Reset()`, copy assignment (also to itself), copy construction followed
   by destroying the copy, and replacing an object with a newly constructed
-  one (for KMAC with either constructor);
+  one (for KMAC and HMAC with either constructor);
 - `SelectKernel()` with an available kernel or the automatic choice, and a
   different Highway target, both in the middle of messages;
 - `SelectKernel()` with an arbitrary name from the input, which must
@@ -264,7 +302,8 @@ object produces output once more. Calls the API forbids (`Update()`,
 not made. To check it, `SelectKernel()` was changed to accept prefixes of
 kernel names, and separately `Reset()` of KMAC and TupleHash was changed to
 keep the XOF flag (so a `Squeeze()` after it skips `right_encode(0)`); the
-fuzzer reported both, in its first run.
+fuzzer reported both, in its first run. Later, `Hmac::Verify()` was changed
+to accept tags one byte too long; reported within seconds.
 
 ### Running the fuzzers
 

@@ -12,8 +12,8 @@
 //   constructed one, SelectKernel() and a different Highway target in the
 //   middle of a message, and SelectKernel() with an arbitrary name from the
 //   input.
-// For cSHAKE, KMAC and TupleHash each object is constructed with its own
-// customization string, function name or key from the input, so copies
+// For cSHAKE, KMAC, TupleHash and HMAC each object is constructed with its
+// own customization string, function name or key from the input, so copies
 // between objects also copy these.
 // Next to each object it keeps a model: its parameters, the bytes (or
 // TupleHash elements) absorbed since the last reset, and for the XOFs how
@@ -444,6 +444,73 @@ struct TupleHashSlot {
   }
 };
 
+// An HMAC object with its key. Output modes: 0 Final(out), 1 Final()
+// returning the tag, 2 Verify() with the right tag, 3 Verify() with one bit
+// of the tag flipped. For Verify(), the tag length is `size` modulo
+// kTagSize + 2, so that truncated, too short and too long tags occur.
+template <class Mac>
+struct HmacSlot {
+  std::string key;
+  Mac hasher;
+  Bytes message;
+
+  static HmacSlot Create(FuzzedDataProvider& in) {
+    std::string key = in.ConsumeRandomLengthString(kMaxString);
+    const bool from_view = in.ConsumeBool();  // which constructor
+    const Exact k(key);
+    Mac hasher = from_view ? Mac(k.view()) : Mac(k.data(), k.size());
+    return HmacSlot{std::move(key), hasher, Bytes()};
+  }
+  bool CanAbsorb(size_t size) const {
+    return message.size() + size <= kMaxMessage;
+  }
+  void Update(const uint8_t* data, size_t size, size_t offset) {
+    const Exact copy(data, size, offset);
+    hasher.Update(copy.data(), size);
+    message.insert(message.end(), data, data + size);
+  }
+  void Reset() {
+    hasher.Reset();
+    message.clear();
+  }
+  void Output(const char* name, const Selection& sel, size_t size,
+              uint8_t mode) {
+    const Bytes expected = WithScalar(sel, [&] {
+      const auto tag = Mac::Mac(key.data(), key.size(), message.data(),
+                                message.size());
+      return Bytes(tag.begin(), tag.end());
+    });
+    if (mode == 0) {
+      // Final() must return the tag and leave the key in place.
+      const Bytes actual = Produce(
+          Mac::kTagSize, [&](uint8_t* out, size_t) { hasher.Final(out); });
+      if (actual != expected) Fail(name, "Final(out)", expected, actual);
+    } else if (mode == 1) {
+      const auto tag = hasher.Final();
+      const Bytes actual(tag.begin(), tag.end());
+      if (actual != expected) Fail(name, "Final()", expected, actual);
+    } else {
+      // Verify() must accept exactly the right tags of 4 to kTagSize bytes.
+      const size_t tag_size = size % (Mac::kTagSize + 2);
+      Bytes tag = expected;
+      tag.resize(tag_size, 0);
+      const bool corrupt = mode == 3 && tag_size != 0;
+      if (corrupt) {
+        tag[tag_size / 2] ^= static_cast<uint8_t>(1u << (tag_size % 8));
+      }
+      const Exact copy(tag.data(), tag.size());
+      const bool ok = hasher.Verify(copy.data(), tag_size);
+      const bool want = tag_size >= Mac::kMinTagSize &&
+                        tag_size <= Mac::kTagSize && !corrupt;
+      if (ok != want) {
+        Fail(name, "Verify() return value (1: true)",
+             Bytes{static_cast<uint8_t>(want)}, Bytes{static_cast<uint8_t>(ok)});
+      }
+    }
+    message.clear();
+  }
+};
+
 // ---------------------------------------------------------------- the run
 
 enum Op : uint8_t {
@@ -598,6 +665,16 @@ const Algorithm kAlgorithms[] = {
     {"KMAC256", &Run<KmacSlot<hwysha::Kmac256>>},
     {"TupleHash128", &Run<TupleHashSlot<hwysha::TupleHash128>>},
     {"TupleHash256", &Run<TupleHashSlot<hwysha::TupleHash256>>},
+    {"HMAC-SHA-224", &Run<HmacSlot<hwysha::HmacSha224>>},
+    {"HMAC-SHA-256", &Run<HmacSlot<hwysha::HmacSha256>>},
+    {"HMAC-SHA-384", &Run<HmacSlot<hwysha::HmacSha384>>},
+    {"HMAC-SHA-512", &Run<HmacSlot<hwysha::HmacSha512>>},
+    {"HMAC-SHA-512/224", &Run<HmacSlot<hwysha::HmacSha512_224>>},
+    {"HMAC-SHA-512/256", &Run<HmacSlot<hwysha::HmacSha512_256>>},
+    {"HMAC-SHA3-224", &Run<HmacSlot<hwysha::HmacSha3_224>>},
+    {"HMAC-SHA3-256", &Run<HmacSlot<hwysha::HmacSha3_256>>},
+    {"HMAC-SHA3-384", &Run<HmacSlot<hwysha::HmacSha3_384>>},
+    {"HMAC-SHA3-512", &Run<HmacSlot<hwysha::HmacSha3_512>>},
 };
 constexpr size_t kNumAlgorithms = sizeof(kAlgorithms) / sizeof(kAlgorithms[0]);
 

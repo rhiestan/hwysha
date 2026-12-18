@@ -7,6 +7,7 @@
 #ifndef HWYSHA_HWYSHA_H_
 #define HWYSHA_HWYSHA_H_
 
+#include "hwysha/hmac.h"
 #include "hwysha/info.h"
 #include "hwysha/sha2.h"
 #include "hwysha/sha3.h"
