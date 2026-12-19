@@ -27,7 +27,7 @@ jobs:
     name: Build site
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # A pinned Doxygen release rather than the distribution package, so
       # the output does not change with the runner image.
@@ -39,7 +39,7 @@ jobs:
           echo "$PWD/doxygen-${DOXYGEN_VERSION}/bin" >> "$GITHUB_PATH"
 
       - name: Fetch theme (doxygen-awesome-css)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: jothepro/doxygen-awesome-css
           ref: ${{ env.AWESOME_CSS_VERSION }}
@@ -55,7 +55,7 @@ jobs:
             echo "HTML_EXTRA_STYLESHEET = build/doxygen-awesome/doxygen-awesome.css build/doxygen-awesome/doxygen-awesome-sidebar-only.css"
           } | doxygen -
 
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: build/docs/html
 
@@ -72,4 +72,4 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

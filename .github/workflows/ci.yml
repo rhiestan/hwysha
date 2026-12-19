@@ -42,33 +42,41 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
-      # clang-cl with Ninja needs the MSVC environment (headers, libs, linker).
+      # clang-cl with Ninja needs the MSVC environment (headers, libs, linker):
+      # the environment of vcvarsall.bat, for all later steps.
       - name: Set up MSVC developer environment
         if: matrix.devcmd
-        uses: ilammy/msvc-dev-cmd@v1
-        with:
-          arch: ${{ matrix.devcmd }}
+        shell: pwsh
+        run: |
+          # vcvarsall.bat looks for vswhere.exe on the PATH.
+          $env:Path += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath `
+                -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+          cmd /c "`"$vs\VC\Auxiliary\Build\vcvarsall.bat`" ${{ matrix.devcmd }} >nul && set" |
+            Select-String '^[^=]+=' | ForEach-Object { $_.Line } |
+            Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Install Clang (Linux)
         if: runner.os == 'Linux' && matrix.cxx == 'clang++'
         run: command -v clang++ || (sudo apt-get update && sudo apt-get install -y clang)
 
       # Native Windows tools need C:/... paths, not Git Bash's /c/... paths.
-      # For clang-cl, use the copy bundled with Visual Studio ($llvmX64 from
-      # msvc-dev-cmd): a standalone LLVM on the runner may be too old for the
-      # MSVC STL headers of the installed Visual Studio.
+      # For clang-cl, use the copy bundled with Visual Studio (under
+      # $VCINSTALLDIR from the MSVC setup step): a standalone LLVM on the
+      # runner may be too old for the MSVC STL headers of Visual Studio.
       - name: Set paths and compilers
         run: |
           root="$(cygpath -m "$PWD" 2>/dev/null || pwd)"
           echo "INSTALL_DIR=$root/install" >> "$GITHUB_ENV"
           cc="${{ matrix.cc }}"
           cxx="${{ matrix.cxx }}"
-          if [ "$cxx" = "clang-cl" ] && [ -n "${llvmX64:-}" ]; then
-            cc="$(cygpath -m "$llvmX64")/clang-cl.exe"
+          if [ "$cxx" = "clang-cl" ] && [ -n "${VCINSTALLDIR:-}" ]; then
+            cc="$(cygpath -m "${VCINSTALLDIR%\\}")/Tools/Llvm/x64/bin/clang-cl.exe"
             cxx="$cc"
           fi
           echo "CC_BIN=$cc" >> "$GITHUB_ENV"
@@ -113,7 +121,7 @@ jobs:
           "$exe" --title "${{ matrix.name }}" | tee "bench-${{ matrix.name }}.md"
           cat "bench-${{ matrix.name }}.md" >> "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bench-${{ matrix.name }}
           path: bench-${{ matrix.name }}.md
@@ -142,7 +150,7 @@ jobs:
           cmake -E tar cf "$pkg.zip" --format=zip "$pkg"
           echo "PKG=$pkg" >> "$GITHUB_ENV"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PKG }}
           path: ${{ env.PKG }}.zip
@@ -152,7 +160,7 @@ jobs:
     name: linux-x64-clang-sanitizers
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Configure
@@ -175,7 +183,7 @@ jobs:
     name: linux-x64-clang-tsan
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
       # TSan's fixed memory layout does not fit the address space
@@ -225,7 +233,7 @@ jobs:
             sha512: Highway
             target: SSE4
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
       - name: Setup Intel SDE
@@ -256,7 +264,7 @@ jobs:
     needs: [build]
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: bench-*
           path: bench
@@ -273,7 +281,7 @@ jobs:
             for f in bench/bench-*.md; do echo; cat "$f"; done
           } > benchmarks.md
           cat benchmarks.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: benchmarks
           path: benchmarks.md
@@ -286,7 +294,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true

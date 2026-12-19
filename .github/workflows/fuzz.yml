@@ -51,7 +51,7 @@ jobs:
       # 60 s for pushes and pull requests, one hour for the weekly run.
       SECONDS_TO_FUZZ: ${{ github.event.inputs.seconds || (github.event_name == 'schedule' && '3600') || '60' }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           submodules: recursive
 
@@ -65,7 +65,7 @@ jobs:
         run: cmake --build --preset fuzz --target ${{ matrix.fuzzer.target }}
 
       - name: Restore corpus
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: corpus
           key: fuzz-corpus-${{ matrix.fuzzer.name }}-${{ matrix.arch }}-${{ github.run_id }}
@@ -90,14 +90,14 @@ jobs:
 
       - name: Save corpus
         if: github.event_name != 'pull_request'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: corpus
           key: fuzz-corpus-${{ matrix.fuzzer.name }}-${{ matrix.arch }}-${{ github.run_id }}
 
       - name: Upload crashing input
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: fuzz-crash-${{ matrix.fuzzer.name }}-${{ matrix.arch }}
           path: crashes/
