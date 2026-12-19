@@ -299,4 +299,5 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/*.zip dist/benchmarks.md \
             --repo "$GITHUB_REPOSITORY" \
             --title "hwysha $GITHUB_REF_NAME" \
-            --generate-notes
+            --generate-notes \
+            --draft
