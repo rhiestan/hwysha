@@ -11,7 +11,7 @@
 /// Major version: incremented for incompatible API changes.
 #define HWYSHA_VERSION_MAJOR 0
 /// Minor version: incremented for compatible additions.
-#define HWYSHA_VERSION_MINOR 1
+#define HWYSHA_VERSION_MINOR 2
 /// Patch version: incremented for fixes.
 #define HWYSHA_VERSION_PATCH 0
 

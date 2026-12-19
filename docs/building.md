@@ -73,7 +73,7 @@ add_subdirectory(third_party/hwysha)
 include(FetchContent)
 FetchContent_Declare(hwysha
   GIT_REPOSITORY https://github.com/rhiestan/hwysha.git
-  GIT_TAG        v0.1.0
+  GIT_TAG        v0.2.0
   GIT_SUBMODULES_RECURSE ON)
 FetchContent_MakeAvailable(hwysha)
 
